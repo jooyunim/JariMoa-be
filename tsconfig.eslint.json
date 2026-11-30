@@ -4,5 +4,5 @@
     "noEmit": true,
     "rootDir": "."
   },
-  "include": ["src/**/*.ts", "jest.config.ts", "prisma7.config.ts"]
+  "include": ["src/**/*.ts", "jest.config.ts", "prisma.config.ts"]
 }
