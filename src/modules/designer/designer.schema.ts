@@ -18,6 +18,11 @@ const designerIdParamSchema = z.object({
   id: designerIdSchema,
 });
 
+const calendarBlockIdParamSchema = z.object({
+  id: designerIdSchema,
+  blockId: designerIdSchema,
+});
+
 const designerCursorSchema = z.object({
   id: z.string().min(1, { error: '유효하지 않은 cursor입니다.' }),
   createdAt: z.iso.datetime({ error: '유효하지 않은 cursor입니다.' }),
@@ -32,6 +37,73 @@ const designerProfileBodySchema = z.object({
 const createDesignerBodySchema = designerProfileBodySchema;
 const updateDesignerBodySchema = designerProfileBodySchema;
 
+const timeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/, {
+  error: '시각은 HH:mm 형식이어야 합니다.',
+});
+
+const weeklyScheduleItemSchema = z
+  .object({
+    weekday: z
+      .number()
+      .int({ error: 'weekday는 0(일)~6(토) 정수여야 합니다.' })
+      .min(0, { error: 'weekday는 0(일)~6(토) 정수여야 합니다.' })
+      .max(6, { error: 'weekday는 0(일)~6(토) 정수여야 합니다.' }),
+    startTime: timeOfDaySchema,
+    endTime: timeOfDaySchema,
+  })
+  .refine((row) => row.startTime < row.endTime, {
+    error: 'endTime은 startTime보다 이후여야 합니다.',
+  });
+
+const putWeeklySchedulesBodySchema = z.object({
+  schedules: z.array(weeklyScheduleItemSchema),
+});
+
+const scheduleExceptionItemSchema = z
+  .object({
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, { error: 'date는 YYYY-MM-DD 형식이어야 합니다.' }),
+    type: z.enum(['CLOSED', 'CUSTOM_HOURS']),
+    startTime: timeOfDaySchema.optional(),
+    endTime: timeOfDaySchema.optional(),
+    memo: z.string().max(500).optional(),
+  })
+  .superRefine((row, ctx) => {
+    if (row.type === 'CUSTOM_HOURS') {
+      if (!row.startTime || !row.endTime) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'CUSTOM_HOURS는 startTime·endTime이 필요합니다.',
+        });
+        return;
+      }
+      if (row.startTime >= row.endTime) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'endTime은 startTime보다 이후여야 합니다.',
+        });
+      }
+    }
+  });
+
+const putScheduleExceptionsBodySchema = z.object({
+  exceptions: z.array(scheduleExceptionItemSchema).min(1, {
+    error: 'exceptions가 비어 있습니다.',
+  }),
+});
+
+const createCalendarBlockBodySchema = z
+  .object({
+    type: z.enum(['EXTERNAL_BOOKING', 'TIME_OFF', 'ETC']),
+    startAt: z.iso.datetime({ error: 'startAt은 ISO datetime이어야 합니다.' }),
+    endAt: z.iso.datetime({ error: 'endAt은 ISO datetime이어야 합니다.' }),
+    memo: z.string().max(500).optional(),
+  })
+  .refine((row) => new Date(row.startAt).getTime() < new Date(row.endAt).getTime(), {
+    error: 'endAt은 startAt보다 이후여야 합니다.',
+  });
+
 const parseWithZod = <T>(schema: z.ZodType<T>, data: unknown): T => {
   const result = schema.safeParse(data);
   if (!result.success) {
@@ -43,23 +115,35 @@ const parseWithZod = <T>(schema: z.ZodType<T>, data: unknown): T => {
 
 type DesignerListQuery = z.infer<typeof designerListQuerySchema>;
 type DesignerIdParam = z.infer<typeof designerIdParamSchema>;
+type CalendarBlockIdParam = z.infer<typeof calendarBlockIdParamSchema>;
 type DesignerCursor = z.infer<typeof designerCursorSchema>;
 type CreateDesignerBody = z.infer<typeof createDesignerBodySchema>;
 type UpdateDesignerBody = z.infer<typeof updateDesignerBodySchema>;
+type PutWeeklySchedulesBody = z.infer<typeof putWeeklySchedulesBodySchema>;
+type PutScheduleExceptionsBody = z.infer<typeof putScheduleExceptionsBodySchema>;
+type CreateCalendarBlockBody = z.infer<typeof createCalendarBlockBodySchema>;
 
 export {
   designerIdSchema,
   designerListQuerySchema,
   designerIdParamSchema,
+  calendarBlockIdParamSchema,
   designerCursorSchema,
   createDesignerBodySchema,
   updateDesignerBodySchema,
+  putWeeklySchedulesBodySchema,
+  putScheduleExceptionsBodySchema,
+  createCalendarBlockBodySchema,
   parseWithZod,
 };
 export type {
   DesignerListQuery,
   DesignerIdParam,
+  CalendarBlockIdParam,
   DesignerCursor,
   CreateDesignerBody,
   UpdateDesignerBody,
+  PutWeeklySchedulesBody,
+  PutScheduleExceptionsBody,
+  CreateCalendarBlockBody,
 };

@@ -1,18 +1,34 @@
 import { NextFunction, Request, Response } from 'express';
+import { AppError } from '../../lib/error';
 import {
   getDesignerListService,
   getDesignerByIdService,
   createDesignerService,
   updateDesignerService,
   deleteDesignerService,
+  putWeeklySchedulesService,
+  putScheduleExceptionsService,
+  createCalendarBlockService,
+  deleteCalendarBlockService,
 } from './designer.service';
 import {
+  calendarBlockIdParamSchema,
+  createCalendarBlockBodySchema,
   createDesignerBodySchema,
   designerIdParamSchema,
   designerListQuerySchema,
   parseWithZod,
+  putScheduleExceptionsBodySchema,
+  putWeeklySchedulesBodySchema,
   updateDesignerBodySchema,
 } from './designer.schema';
+
+const requireUserId = (req: Request): string => {
+  if (!req.user) {
+    throw new AppError('로그인이 필요합니다.', 401, 'UNAUTHORIZED');
+  }
+  return req.user.id;
+};
 
 const getDesignerList = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -47,8 +63,9 @@ const getDesignerById = async (req: Request, res: Response, next: NextFunction) 
 
 const createDesigner = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const userId = requireUserId(req);
     const { nickname } = parseWithZod(createDesignerBodySchema, req.body);
-    const data = await createDesignerService(nickname);
+    const data = await createDesignerService(userId, nickname);
     res.status(201).json({
       success: true,
       code: 'DESIGNER_CREATED',
@@ -91,4 +108,81 @@ const deleteDesigner = async (req: Request, res: Response, next: NextFunction) =
   }
 };
 
-export { getDesignerList, getDesignerById, createDesigner, updateDesigner, deleteDesigner };
+const putWeeklySchedules = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = requireUserId(req);
+    const { id } = parseWithZod(designerIdParamSchema, req.params);
+    const body = parseWithZod(putWeeklySchedulesBodySchema, req.body);
+    const data = await putWeeklySchedulesService(id, userId, body);
+    res.status(200).json({
+      success: true,
+      code: 'WEEKLY_SCHEDULES_UPDATED',
+      message: '주간 영업시간을 저장하고 슬롯을 동기화했습니다.',
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const putScheduleExceptions = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = requireUserId(req);
+    const { id } = parseWithZod(designerIdParamSchema, req.params);
+    const body = parseWithZod(putScheduleExceptionsBodySchema, req.body);
+    const data = await putScheduleExceptionsService(id, userId, body);
+    res.status(200).json({
+      success: true,
+      code: 'SCHEDULE_EXCEPTIONS_UPDATED',
+      message: '스케줄 예외를 저장하고 슬롯을 동기화했습니다.',
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const postCalendarBlock = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = requireUserId(req);
+    const { id } = parseWithZod(designerIdParamSchema, req.params);
+    const body = parseWithZod(createCalendarBlockBodySchema, req.body);
+    const data = await createCalendarBlockService(id, userId, body);
+    res.status(201).json({
+      success: true,
+      code: 'CALENDAR_BLOCK_CREATED',
+      message: '캘린더 차단을 등록했습니다.',
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const removeCalendarBlock = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = requireUserId(req);
+    const { id, blockId } = parseWithZod(calendarBlockIdParamSchema, req.params);
+    const data = await deleteCalendarBlockService(id, blockId, userId);
+    res.status(200).json({
+      success: true,
+      code: 'CALENDAR_BLOCK_DELETED',
+      message: '캘린더 차단을 해제했습니다.',
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export {
+  getDesignerList,
+  getDesignerById,
+  createDesigner,
+  updateDesigner,
+  deleteDesigner,
+  putWeeklySchedules,
+  putScheduleExceptions,
+  postCalendarBlock,
+  removeCalendarBlock,
+};

@@ -9,68 +9,69 @@
 
 | 옵션 | 내용 |
 | --- | --- |
-| A | 로그인 차단만. 기존 RESERVED는 유지 (owner/시스템이 별도 처리) |
+| A | 로그인 차단만. 기존 RESERVED는 유지 (designer/시스템이 별도 처리) |
 | B | 정지와 동시에 해당 user의 PENDING/RESERVED 전부 CANCELED + 슬롯 해제 + 알림 |
-| **권장** | **B (CLIENT)**. OWNER 정지는 가게 예약 정책 추가 논의 (위임 운영자 없음) |
+| **권장** | **B (CLIENT)**. DESIGNER 정지는 본인 예약 처리 정책 추가 논의 |
 
 상태: **미결**
 
 ---
 
-## OD-2. Role 명칭: DESIGNER vs OWNER
+## OD-2. Role: DESIGNER 1프로필 (제품 확정)
 
-| 현재 스키마 | 목표 요구사항 |
+| 확정 | 비범위 |
 | --- | --- |
-| `Role.DESIGNER` | `Role.OWNER` + 가게 소속 Designer 리소스 |
+| `Role.DESIGNER` + Designer **1프로필** (사업 단위 = 디자이너) | `Role.OWNER`, Store 다중, 가게 소속 미용사 리소스 |
 
-**권장:** OWNER로 통일. 미용사는 User role이 아님.
+**제품 확정:** OWNER/Store로 가지 않는다. 스케줄·Slot·예약 모두 Designer 1인 모델.  
+문서·구현·모듈 설계에 OWNER/Store를 later로도 끌어오지 않음. (구 초안의 OWNER 언급은 폐기.)
 
-상태: 문서상 **OWNER로 확정**. 스키마 미반영.
+상태: **확정 (Designer 1프로필 only)**
 
 ---
 
 ## OD-3. 예약 확정 방식
 
-| 구 설계 (ERD 메모) | 신규 규칙 |
+| 구 설계 (ERD 메모) | 현재·신규 규칙 |
 | --- | --- |
-| PENDING → 미용사 승인 → RESERVED / REJECTED | PENDING(홀드·결제) → 결제 성공 → RESERVED |
+| PENDING → 미용사 승인 → RESERVED / REJECTED | **가능하면 자동 확정.** 승인/`REJECTED` 없음 |
 
-**권장·문서 확정:** 결제 성공 = 확정. `REJECTED` 제거.
+- **결제 전:** 검증 통과 → `RESERVED`
+- **결제 후:** PENDING(홀드) → 결제 성공 → `RESERVED`
 
-상태: **확정 (결제 확정)**
+**문서 확정:** 자동 확정. `REJECTED` 제거 또는 미사용.
+
+상태: **확정 (자동 확정)**
 
 ---
 
-## OD-4. 취소 정책 충돌
+## OD-4. 취소 정책
 
 | 구 설계 | 신규 규칙 |
 | --- | --- |
-| 승인 후 고객 취소 = 시작 24h 전까지만 | 가게 `CancelPolicy` (ALWAYS / BEFORE_DAYS / NO_REFUND / MANUAL) |
+| 승인 후 고객 취소 = 시작 24h 전까지만 | **디자이너별** `CancelPolicy` (ALWAYS / BEFORE_DAYS / NO_REFUND / MANUAL) |
 
-**권장·문서 확정:** CancelPolicy.
+**문서 확정:** CancelPolicy. 스키마에는 아직 없음 → Designer에 필드 추가 필요.
 
-상태: **확정 (CancelPolicy)**
+상태: **확정 (CancelPolicy, 디자이너 단위)**
 
 ---
 
 ## OD-5. Designer 로그인 계정 여부
 
-미용사 개인 계정으로 앱에 로그인하는지, owner만 로그인하고 미용사는 데이터만인지.
-
-| 옵션 | 내용 |
+| 확정 | 내용 |
 | --- | --- |
-| A | v1: Designer = 리소스만 (로그인 없음) |
-| B | Designer도 User 연결, 제한된 권한 |
+| Designer 로그인 | Designer = `User(role=DESIGNER)` 1:1. **로그인 계정 있음** |
 
-**권장:** **A** (must 범위에 맞춤). 필요 시 later.
+**제품 확정:** [OD-2](#od-2-role-designer-1프로필-제품-확정) — OWNER 없음. Owner-only 로그인 모델 검토 안 함.
 
-상태: **미결 (권장 A)**
+상태: **확정 (Designer 로그인)**
 
 ---
 
 ## OD-6. 예약금 비율·금액 산정
 
-시술가 대비 예약금 %인지, 가게/시술별 고정액인지.
+시술가 대비 예약금 %인지, 디자이너/시술별 고정액인지.
 
 상태: **미결** — Payment 도입 전 결정 필요.
 
@@ -81,22 +82,190 @@
 초안에 `/auth`, `/account`, `/stores` 혼용.  
 기존 메모의 `/account/signup` vs `/auth/signup`.
 
-**권장:** 인증은 `/auth/*`, 프로필·탈퇴는 `/account/*`.
+**확정:** 인증은 `/auth/*`, 프로필·탈퇴는 `/account/*`. Store 경로 없음 ([OD-2](#od-2-role-designer-1프로필-제품-확정)).  
+현재 사용자 조회는 **`GET /auth/me`만** (`GET /account/me` 없음).
 
-상태: API_SPEC.md에 반영. 구현 전 최종 확정.
+상태: **확정**
 
 ---
 
-## OD-8. 데모용 인증 생략
+## OD-8. 인증 및 역할 분리 (CLIENT / DESIGNER / ADMIN)
 
-포트폴리오/면접 데모에서 회원가입·로그인 장벽을 없애기 위함.
+회원가입·로그인 및 역할별 인가를 구현한다.
 
 | 옵션 | 내용 |
 | --- | --- |
-| A | 현재: 인증·role middleware 없음. CLIENT/DESIGNER/ADMIN은 UI에서 전환해 확인 |
-| B | HttpOnly Cookie + Express auth/role middleware (제품 목표) |
+| A | 인증·role middleware 없이 FE UI 전환만 (구 데모안 — 폐기) |
+| **B** | **회원가입·로그인 + HttpOnly Cookie + Express auth/role middleware (`CLIENT`/`DESIGNER`/`ADMIN` 분리)** |
 
-**확정:** **A (현재 구현)**. B는 later.  
-목표 설계·API 권한 열은 B 기준을 유지하되, 구현에 B를 끌어오지 않는다.
+**확정:** **B**.  
+`CLIENT` / `DESIGNER` / `ADMIN` 역할을 나눠 회원가입·로그인·인가를 구현한다.  
+구현 세부: [OD-12](#od-12-인증인가-구현-세부).
 
-상태: **확정 (데모 A / 목표 B later)**
+상태: **확정 (B)**
+
+---
+
+## OD-9. 예약 생성 검증 세부 (구간·점유·스케줄·TZ·code)
+
+면접/구현 전 확정. 본문 SSOT는 [ARCHITECTURE.md](./ARCHITECTURE.md) §6, [REQUIREMENTS.md](./REQUIREMENTS.md) §6.1, [API_SPEC.md](./API_SPEC.md) `POST /reservations`.
+
+| 항목 | 확정 |
+| --- | --- |
+| 구간 | `[start, end)` · 맞닿기 허용 · 겹침 식 위 문서 |
+| 마감 | 딱 30분 전 포함 허용 · 과거 거절 |
+| 점유 | `RESERVED` + later `PENDING` · `CANCELED`/soft delete 비점유 · 완료/노쇼 목록 제외 |
+| 스케줄 | Exception이 weekly 덮어씀 · Block 추가 차단 · 구간 전체 |
+| TZ | timestamptz=절대시각(UTC). 영업 Time은 KST 명시 변환. 서버 now |
+| `DESIGNER_NOT_AVAILABLE` | 없음·삭제·INACTIVE **통합**(고객 API). 세분은 어드민 later |
+| 소유 | 앱 검증 + DB 복합 FK `(serviceId, designerId) → Service(id, designerId)` |
+| 탈퇴·정지×생성 | 미정 (생성 검증 미포함) |
+| 동시성 원자적 방지 | **→ [OD-11](#od-11-예약-동시성-제어-slot--낙관적-락)** |
+
+상태: **확정 (검증 규칙) / 탈퇴·정지는 미결·later / 동시성은 OD-11**
+
+---
+
+## OD-10. 스케줄 쓰기 정합성 (예외·CalendarBlock 등록)
+
+예약 **생성** 검증(§읽기)과 별개. 디자이너가 weekly / exception / block을 **등록·수정**할 때 규칙을 정한다. 본문: [REQUIREMENTS.md](./REQUIREMENTS.md) §6.4, [ARCHITECTURE.md](./ARCHITECTURE.md) §6.4·§6.7, [API_SPEC.md](./API_SPEC.md) Designer 스케줄 API.
+
+| 항목 | 확정 |
+| --- | --- |
+| ScheduleException 중복 | 같은 `(designerId, date)`는 스키마 `@@unique`로 1건. API는 **upsert**(덮어쓰기) |
+| CalendarBlock 구간 겹침 | 동일 디자이너 블록끼리 겹침 **거절** (`409 CALENDAR_BLOCK_CONFLICT`) |
+| CalendarBlock 시각 | `startAt`/`endAt`은 **30분 격자**에 맞춤. 불일치 → `400 VALIDATION_FAILED` |
+| Exception ↔ Block | `CLOSED`·영업시간 밖 구간에도 블록 **등록 허용**(대상 Slot 없으면 Block만 저장 → 이후 칸 생기면 `BLOCKED`). **기존 예약과 구간이 겹치면 거절**(Slot 유무 무관) → [OD-11](#od-11-예약-동시성-제어-slot--낙관적-락) |
+| Weekly ↔ Exception 쓰기 | 예외가 있는 요일의 weekly 수정도 **허용**. 예외가 그날 weekly를 덮어쓰므로 충돌하지 않음 |
+| 차단 등록 ↔ 예약 경쟁 | 대상 칸에 `RESERVED`/`BLOCKED`가 하나라도 있으면 **전체 거절**. 모두 `AVAILABLE`일 때만 `AVAILABLE → BLOCKED` (`version++`). 부분 차단 금지. **Block 저장 + Slot 변경 = 단일 트랜잭션** |
+| 차단 중복 원자성 | 겹침 **거절**. 동시 등록은 디자이너 행 `FOR UPDATE`로 직렬화 (Exclusion 미사용) → OD-11 |
+| 차단 해제 | 덮는 `BLOCKED` 칸: 영업시간 안이면 `AVAILABLE`(`version++`), 밖이면 삭제. Slot↔Block은 `Slot.calendarBlockId` FK → OD-11 |
+
+Slot 동기화·스케줄↔예약: [OD-11](#od-11-예약-동시성-제어-slot--낙관적-락).
+
+상태: **확정** (스케줄 쓰기·CalendarBlock 규칙·원자성·예약겹침·Slot연결 포함)
+
+---
+
+## OD-11. 예약 동시성 제어 (Slot + 낙관적 락)
+
+동일 디자이너 시간 구간의 더블부킹을 막는다. 검증 규칙(구간·점유)은 [OD-9](#od-9-예약-생성-검증-세부-구간점유스케줄tzcode). 본문: [REQUIREMENTS.md](./REQUIREMENTS.md) §6.3, [ARCHITECTURE.md](./ARCHITECTURE.md) §6.6, [DATABASE.md](./DATABASE.md) Slot.
+
+검토한 대안(요약): check-then-insert / Exclusion Constraint / 비관적 락·advisory / SERIALIZABLE / Redis / Slot+낙관락 / 작성 큐.
+
+| 옵션 | 내용 |
+| --- | --- |
+| A | 앱 check-then-insert만 |
+| B | PostgreSQL Exclusion (`tstzrange`) |
+| C | 비관적 락 / advisory lock |
+| D | `SERIALIZABLE` |
+| E | Redis 분산 락 |
+| **F** | **`Slot` + `version` 낙관적 락** |
+| G | 디자이너별 작성 큐 |
+
+**확정:** **F**.
+
+- 점유 단위: 디자이너별 30분 `Slot` row. 시술 길이에 따라 N슬롯.
+- 경쟁: `UPDATE … WHERE id=? AND version=? AND status=AVAILABLE` 실패 → `409 RESERVATION_TIME_CONFLICT`.
+- **결제 전:** `AVAILABLE → RESERVED` (홀드 생략).
+- **결제 later:** `AVAILABLE → HELD`(`heldUntil`) → 성공 시 `RESERVED` / 만료·실패 시 `AVAILABLE`.
+- **격리 수준:** PostgreSQL 기본값(`READ COMMITTED`) 유지. 조건부 `UPDATE`가 최신 커밋 행을 재평가해 충돌 시 영향 행 `0`으로 처리되므로 충분하며, `REPEATABLE READ` 이상은 직렬화 에러 처리·운영 비용이 추가되어 사용하지 않는다.
+- 비관락·SERIALIZABLE 본방어 제외 (대기 후 탈락 UX). Exclusion은 Prisma 비네이티브·이중 모델 회피.
+
+**Slot 운영·정합성 정책 (확정 — `BLOCKED`·`CHECK` 마이그레이션 적용 완료, API·배치 구현 예정):**
+- **날짜 범위 (KST, D+0=오늘):** 고객 예약 가능 = D+0 ~ D+55 (56일). Slot 사전 생성 = D+0 ~ D+57 (58일, 여유 2일).
+- **30분 격자·구간 비겹침:** 앱 검증 + PostgreSQL `CHECK` 제약 (`slot_30min_grid_check`: `startAt` 00/30분·0초, `endAt = startAt + 30m`, raw migration 적용). 격자 강제 + `@@unique([designerId, startAt])`로 비겹침 보장. 조회·차단·취소는 이 복합 유니크 인덱스를 사용하며, 추가 인덱스는 병목 확인 전까지 두지 않음. **밀리초:** CHECK는 현행 유지. 앱에서 시각을 격자(밀리초 0)로 맞춤. migration으로 밀리초까지 강제하지 않음.
+- **시술 소요 시간:** 30분 배수만 허용 (`durationMinutes > 0 && durationMinutes % 30 === 0`).
+- **Slot 생성·동기화:** 스케줄 등록·수정 시 58일 범위를 **즉시** 맞춘다 (스케줄 저장 + Slot 갱신 = **단일 DB 트랜잭션**). 매일 **KST 02:00** 배치는 실행일 기준 D+0~D+57에서 **없는 칸만** `INSERT ... ON CONFLICT DO NOTHING` (멱등). 신규 INSERT와 기존 상태 갱신은 분리.
+- **스케줄 변경 시 기존 Slot:** 새 영업시간 안·칸 없음 → 생성(활성 Block이 덮으면 `BLOCKED`). 안·칸 있음 → 유지. 밖·`AVAILABLE` → **삭제** (`status = AVAILABLE` 조건). 밖·`RESERVED`/`BLOCKED` → 유지. `BLOCKED`는 CalendarBlock 전용(영업시간 축소용 별도 상태 없음).
+- **스케줄 변경 ↔ 예약 생성:** 디자이너 행 `FOR UPDATE` 등 **추가 직렬화 없음**. Slot 삭제↔조건부 UPDATE 경쟁과 “밖 `RESERVED` 유지” 정책으로 처리. (예약 경로에 스케줄용 비관적 락을 걸지 않음.)
+- **영업시간 축소 시 기존 예약:** 자동 취소 안 함. `RESERVED` 유지 + 디자이너에게 안내해 직접 취소·조율.
+- **CalendarBlock ↔ Slot:** [OD-10](#od-10-스케줄-쓰기-정합성-예외calendarblock-등록). `BLOCKED`는 CalendarBlock 전용. 등록은 전부 아니면 전무. **CalendarBlock 저장 + Slot 상태 변경 = 단일 트랜잭션.** 중복 구간 거절. **동시 등록 원자성:** 디자이너 행 `FOR UPDATE`로 차단 등록 직렬화 (Exclusion 미사용). **영업시간 밖 Block:** Slot 유무와 관계없이 기존 예약과 구간이 겹치면 거절. **연결:** `Slot.calendarBlockId` FK (`reservationId`와 대칭). 구현 시 스키마·migration 반영.
+- **과거 예약 Slot:** `COMPLETED`/`NO_SHOW` 예약의 Slot은 `RESERVED`로 유지(점유 이력).
+- **사후 정합성 점검 (Reconciliation Job):** 매일 **KST 03:00** Read-Only 탐지·알림. 02:00 Slot 생성 배치 성공 여부를 함께 확인. 불변식: 예약 구간과 Slot 시간·`designerId`·`reservationId`(실존·일치)·상태 검증(개수만이 아님), `CANCELED`/`REJECTED`의 미해제 Slot, `RESERVED`인데 `reservationId IS NULL`, `AVAILABLE`/`BLOCKED`에 `reservationId` 잔존, `BLOCKED`인데 `calendarBlockId` 없거나 해당 Block 없음·불일치, `AVAILABLE`이 영업시간 밖이거나 Block에 덮임. 결제 later 시 `HELD` 만료 누락 등 추가·주기 단축 검토.
+
+상태: **확정** (Slot + 낙관적 락 + 운영 정책·위 구현 전 결정 포함). `BLOCKED`·`CHECK`·`calendarBlockId` 마이그레이션 적용됨. 차단 API·Slot 동기화·배치는 구현 예정. 결제는 HELD later.
+
+---
+
+## OD-12. 인증/인가 구현 세부
+
+[OD-8](#od-8-인증-및-역할-분리-client--designer--admin) B의 구현 계약. 본문: [ARCHITECTURE.md](./ARCHITECTURE.md) §5, [API_SPEC.md](./API_SPEC.md) §1, [DATABASE.md](./DATABASE.md).
+
+### 토큰·세션
+
+| 항목 | 확정 |
+| --- | --- |
+| 토큰 | access JWT + refresh JWT |
+| Cookie | `access_token`, `refresh_token` (HttpOnly). refresh는 `Path=/auth` |
+| TTL | access **15m**, refresh **7d** |
+| refresh 저장 | `RefreshSession.tokenHash` (SHA-256). 로그아웃·탈퇴·로테이션 시 폐기 |
+| refresh 로테이션 | `/auth/refresh`마다 기존 세션 revoke + 새 refresh 발급 |
+| JWT payload | `sub`(userId), `role` only |
+
+### Cookie·CORS
+
+| 항목 | 확정 |
+| --- | --- |
+| SameSite / Secure | 기본 **`None` + `Secure`** (BE/FE 분리 origin). `COOKIE_SAME_SITE`로 오버라이드 가능 |
+| CORS | `credentials: true` + `FE_ORIGINS` allowlist (콤마 구분) |
+| Domain | 미설정(호스트 기본). 배포 시 필요하면 `COOKIE_DOMAIN` |
+
+### 회원가입·역할
+
+| 항목 | 확정 |
+| --- | --- |
+| CLIENT/DESIGNER | `POST /auth/signup` body `role: CLIENT \| DESIGNER` |
+| ADMIN | Public signup 거부. `AdminInvite` 수락만 |
+| email | **1 email = 1 User = 1 role** (겸업 불가) |
+
+### User.phoneNumber
+
+| 항목 | 확정 |
+| --- | --- |
+| 스키마 | `phoneNumber String? @unique` (**nullable**) |
+| CLIENT/DESIGNER | Zod 필수 |
+| ADMIN | null 허용 |
+
+### AdminInvite·첫 ADMIN
+
+| 항목 | 확정 |
+| --- | --- |
+| 모델 | `AdminInvite` (email, tokenHash, invitedById, expiresAt 7d, acceptedAt) |
+| 토큰 전달 | 메일 링크 쿼리 (`?token=`). `RESEND_API_KEY` 없으면 서버 로그(개발) |
+| 재초대 | 동일 email의 미수락 초대가 있으면 **덮어쓰기**(새 토큰·만료) |
+| 첫 ADMIN | `npm run seed:admin` + `ADMIN_BOOTSTRAP_*` env (chicken-egg 해소) |
+
+### 비밀번호
+
+| 항목 | 확정 |
+| --- | --- |
+| 해시 | **bcrypt** cost **12** |
+| 정책 | 최소 **8자**. v1 복잡도 규칙 없음 |
+| 응답 | password 필드 절대 미반환 |
+
+### Middleware·계정 UX
+
+| 항목 | 확정 |
+| --- | --- |
+| 미들웨어 | `requireAuth` + `requireRole(...roles)` |
+| 매 요청 | JWT 검증 후 DB에서 `deletedAt`/`suspendedAt` **재확인** |
+| 현재 사용자 | `GET /auth/me` only |
+| DESIGNER 가입 직후 | 프로필 없이 로그인 허용. `Designer.nickname`은 `POST /designers`에서 |
+| User.nickname | CLIENT 가입 시 선택(스키마 optional). DESIGNER 가입 시 optional |
+
+### Auth 에러 code
+
+| code | HTTP |
+| --- | --- |
+| `INVALID_CREDENTIALS` | 401 (이메일/비번 구분 노출 없음) |
+| `ACCOUNT_DELETED` | 401 |
+| `ACCOUNT_SUSPENDED` | 401 |
+| `EMAIL_ALREADY_EXISTS` | 409 |
+| `PHONE_ALREADY_EXISTS` | 409 |
+| `INVITE_INVALID` | 400 |
+| `INVITE_EXPIRED` | 400 |
+
+정지 시 진행 중 예약 처리는 [OD-1](#od-1-admin-정지-시-진행-중-예약) (auth와 분리, 미결).
+
+상태: **확정**

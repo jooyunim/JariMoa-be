@@ -1,3 +1,4 @@
+import type { CalendarBlock, Designer, ScheduleException, WeeklySchedule } from '@prisma/client';
 import { AppError } from '../../lib/error';
 import {
   findDesignerList,
@@ -5,10 +6,63 @@ import {
   createDesigner,
   updateDesigner,
   deleteDesigner,
+  replaceWeeklySchedules,
+  upsertScheduleExceptions,
+  createCalendarBlock,
+  deleteCalendarBlock,
 } from './designer.repository';
+import type {
+  CreateCalendarBlockBody,
+  PutScheduleExceptionsBody,
+  PutWeeklySchedulesBody,
+} from './designer.schema';
+
+type PublicDesigner = Omit<Designer, 'id'> & { id: string };
+
+type PublicWeeklySchedule = Omit<WeeklySchedule, 'id' | 'designerId'> & {
+  id: string;
+  designerId: string;
+};
+
+type PublicScheduleException = Omit<ScheduleException, 'id' | 'designerId'> & {
+  id: string;
+  designerId: string;
+};
+
+type PublicCalendarBlock = Omit<CalendarBlock, 'id' | 'designerId'> & {
+  id: string;
+  designerId: string;
+};
+
+const toPublicDesigner = (designer: Designer): PublicDesigner => ({
+  ...designer,
+  id: designer.id.toString(),
+});
+
+const toPublicWeeklySchedule = (row: WeeklySchedule): PublicWeeklySchedule => ({
+  ...row,
+  id: row.id.toString(),
+  designerId: row.designerId.toString(),
+});
+
+const toPublicScheduleException = (row: ScheduleException): PublicScheduleException => ({
+  ...row,
+  id: row.id.toString(),
+  designerId: row.designerId.toString(),
+});
+
+const toPublicCalendarBlock = (row: CalendarBlock): PublicCalendarBlock => ({
+  ...row,
+  id: row.id.toString(),
+  designerId: row.designerId.toString(),
+});
 
 const getDesignerListService = async (limit: number, cursor?: string) => {
-  return await findDesignerList(limit, cursor);
+  const { data, nextCursor } = await findDesignerList(limit, cursor);
+  return {
+    data: data.map(toPublicDesigner),
+    nextCursor,
+  };
 };
 
 const getDesignerByIdService = async (id: number) => {
@@ -17,11 +71,23 @@ const getDesignerByIdService = async (id: number) => {
     throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
   }
 
+  return toPublicDesigner(designer);
+};
+
+const assertDesignerOwnedByUser = async (designerId: number, userId: string) => {
+  const designer = await findDesignerById(designerId);
+  if (!designer || designer.deletedAt) {
+    throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
+  }
+  if (designer.userId !== userId) {
+    throw new AppError('권한이 없습니다.', 403, 'FORBIDDEN');
+  }
   return designer;
 };
 
-const createDesignerService = async (nickname: string) => {
-  return await createDesigner(nickname);
+const createDesignerService = async (userId: string, nickname: string) => {
+  const designer = await createDesigner(userId, nickname);
+  return toPublicDesigner(designer);
 };
 
 const updateDesignerService = async (id: number, nickname: string) => {
@@ -30,7 +96,8 @@ const updateDesignerService = async (id: number, nickname: string) => {
     throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
   }
 
-  return await updateDesigner(id, nickname);
+  const updated = await updateDesigner(id, nickname);
+  return toPublicDesigner(updated);
 };
 
 const deleteDesignerService = async (id: number) => {
@@ -39,7 +106,49 @@ const deleteDesignerService = async (id: number) => {
     throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
   }
 
-  return await deleteDesigner(id);
+  const deleted = await deleteDesigner(id);
+  return toPublicDesigner(deleted);
+};
+
+const putWeeklySchedulesService = async (
+  designerId: number,
+  userId: string,
+  body: PutWeeklySchedulesBody,
+) => {
+  await assertDesignerOwnedByUser(designerId, userId);
+  const rows = await replaceWeeklySchedules(designerId, body.schedules);
+  return rows.map(toPublicWeeklySchedule);
+};
+
+const putScheduleExceptionsService = async (
+  designerId: number,
+  userId: string,
+  body: PutScheduleExceptionsBody,
+) => {
+  await assertDesignerOwnedByUser(designerId, userId);
+  const rows = await upsertScheduleExceptions(designerId, body.exceptions);
+  return rows.map(toPublicScheduleException);
+};
+
+const createCalendarBlockService = async (
+  designerId: number,
+  userId: string,
+  body: CreateCalendarBlockBody,
+) => {
+  await assertDesignerOwnedByUser(designerId, userId);
+  const block = await createCalendarBlock(designerId, {
+    type: body.type,
+    startAt: new Date(body.startAt),
+    endAt: new Date(body.endAt),
+    memo: body.memo,
+  });
+  return toPublicCalendarBlock(block);
+};
+
+const deleteCalendarBlockService = async (designerId: number, blockId: number, userId: string) => {
+  await assertDesignerOwnedByUser(designerId, userId);
+  const block = await deleteCalendarBlock(designerId, blockId);
+  return toPublicCalendarBlock(block);
 };
 
 export {
@@ -48,4 +157,8 @@ export {
   createDesignerService,
   updateDesignerService,
   deleteDesignerService,
+  putWeeklySchedulesService,
+  putScheduleExceptionsService,
+  createCalendarBlockService,
+  deleteCalendarBlockService,
 };

@@ -30,6 +30,8 @@ app.use(express.json());
 app.use(cookieParser());
 
 app.use('/auth', authRouter);
+app.use('/designers', designerRouter);
+app.use('/designer', designerRouter);
 app.use('/list', designerRouter);
 
 app.use(errorMiddleware);
