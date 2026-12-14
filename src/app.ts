@@ -6,6 +6,8 @@ import express from 'express';
 import accountRouter from './modules/account/account.router';
 import authRouter from './modules/auth/auth.router';
 import designerRouter from './modules/designer/designer.router';
+import reservationRouter from './modules/reservation/reservation.router';
+import serviceRouter from './modules/service/service.router';
 import errorMiddleware from './middlewares/error.middleware';
 
 const app = express();
@@ -33,6 +35,8 @@ app.use(cookieParser());
 app.use('/auth', authRouter);
 app.use('/account', accountRouter);
 app.use('/designers', designerRouter);
+app.use('/services', serviceRouter);
+app.use('/reservations', reservationRouter);
 
 app.use(errorMiddleware);
 
