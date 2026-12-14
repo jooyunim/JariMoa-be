@@ -2,6 +2,7 @@ import type { Prisma, ReservationStatus } from '@prisma/client';
 import prisma from '../../lib/prisma';
 import { addMinutes } from '../../lib/kst';
 import { AppError } from '../../lib/error';
+import { isInstantInBusinessHours } from '../../lib/slot-sync';
 
 const reservationDetailInclude = {
   service: true,
@@ -110,6 +111,10 @@ const claimSlotsForReservation = async (
   }
 };
 
+const lockReservationRow = async (tx: Tx, reservationId: bigint) => {
+  await tx.$queryRaw`SELECT id FROM "Reservation" WHERE id = ${reservationId} FOR UPDATE`;
+};
+
 const releaseSlotsForReservation = async (
   tx: Tx,
   params: {
@@ -129,21 +134,36 @@ const releaseSlotsForReservation = async (
   });
 
   for (const slot of slots) {
-    const updated = await tx.slot.updateMany({
-      where: {
-        id: slot.id,
-        reservationId: params.reservationId,
-        status: 'RESERVED',
-        version: slot.version,
-      },
-      data: {
-        status: 'AVAILABLE',
-        reservationId: null,
-        version: { increment: 1 },
-      },
-    });
-    if (updated.count === 0) {
-      throw new AppError('슬롯 해제 중 충돌이 발생했습니다.', 409, 'RESERVATION_TIME_CONFLICT');
+    const inHours = await isInstantInBusinessHours(tx, params.designerId, slot.startAt);
+    if (inHours) {
+      const updated = await tx.slot.updateMany({
+        where: {
+          id: slot.id,
+          reservationId: params.reservationId,
+          status: 'RESERVED',
+          version: slot.version,
+        },
+        data: {
+          status: 'AVAILABLE',
+          reservationId: null,
+          version: { increment: 1 },
+        },
+      });
+      if (updated.count === 0) {
+        throw new AppError('슬롯 해제 중 충돌이 발생했습니다.', 409, 'RESERVATION_TIME_CONFLICT');
+      }
+    } else {
+      const deleted = await tx.slot.deleteMany({
+        where: {
+          id: slot.id,
+          reservationId: params.reservationId,
+          status: 'RESERVED',
+          version: slot.version,
+        },
+      });
+      if (deleted.count === 0) {
+        throw new AppError('슬롯 해제 중 충돌이 발생했습니다.', 409, 'RESERVATION_TIME_CONFLICT');
+      }
     }
   }
 };
@@ -206,6 +226,8 @@ const cancelReservationWithSlots = async (params: {
   const id = BigInt(params.reservationId);
 
   return prisma.$transaction(async (tx) => {
+    await lockReservationRow(tx, id);
+
     const reservation = await tx.reservation.findFirst({
       where: { id, deletedAt: null },
     });
@@ -293,6 +315,8 @@ const rescheduleReservation = async (params: {
   const id = BigInt(params.reservationId);
 
   return prisma.$transaction(async (tx) => {
+    await lockReservationRow(tx, id);
+
     const reservation = await tx.reservation.findFirst({
       where: { id, deletedAt: null },
     });
