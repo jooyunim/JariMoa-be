@@ -32,8 +32,14 @@ const requireUserId = (req: Request): string => {
 
 const getDesignerList = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { limit, cursor } = parseWithZod(designerListQuerySchema, req.query);
-    const { data, nextCursor } = await getDesignerListService(limit, cursor);
+    const { limit, cursor, regionSido, regionSigungu } = parseWithZod(
+      designerListQuerySchema,
+      req.query,
+    );
+    const { data, nextCursor } = await getDesignerListService(limit, cursor, {
+      regionSido,
+      regionSigungu,
+    });
     res.status(200).json({
       success: true,
       code: 'DESIGNER_LIST_OK',
@@ -61,11 +67,21 @@ const getDesignerById = async (req: Request, res: Response, next: NextFunction) 
   }
 };
 
+const toRegionFields = (body: { regionSido?: string | null; regionSigungu?: string | null }) => {
+  if (body.regionSido === undefined || body.regionSigungu === undefined) {
+    return undefined;
+  }
+  return {
+    regionSido: body.regionSido,
+    regionSigungu: body.regionSigungu,
+  };
+};
+
 const createDesigner = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = requireUserId(req);
-    const { nickname } = parseWithZod(createDesignerBodySchema, req.body);
-    const data = await createDesignerService(userId, nickname);
+    const body = parseWithZod(createDesignerBodySchema, req.body);
+    const data = await createDesignerService(userId, body.nickname, toRegionFields(body));
     res.status(201).json({
       success: true,
       code: 'DESIGNER_CREATED',
@@ -80,8 +96,8 @@ const createDesigner = async (req: Request, res: Response, next: NextFunction) =
 const updateDesigner = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { id } = parseWithZod(designerIdParamSchema, req.params);
-    const { nickname } = parseWithZod(updateDesignerBodySchema, req.body);
-    const data = await updateDesignerService(id, nickname);
+    const body = parseWithZod(updateDesignerBodySchema, req.body);
+    const data = await updateDesignerService(id, body.nickname, toRegionFields(body));
     res.status(200).json({
       success: true,
       code: 'DESIGNER_UPDATED',

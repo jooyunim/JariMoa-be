@@ -20,7 +20,21 @@ const decodeCursor = (cursor: string): DesignerCursor => {
   return parseWithZod(designerCursorSchema, parsed);
 };
 
-const findDesignerList = async (limit: number, cursor?: string) => {
+type DesignerListFilter = {
+  regionSido?: string;
+  regionSigungu?: string;
+};
+
+type DesignerRegionFields = {
+  regionSido: string | null;
+  regionSigungu: string | null;
+};
+
+const findDesignerList = async (
+  limit: number,
+  cursor?: string,
+  filter: DesignerListFilter = {},
+) => {
   const take = limit + 1;
   const decoded = cursor ? decodeCursor(cursor) : null;
 
@@ -28,7 +42,11 @@ const findDesignerList = async (limit: number, cursor?: string) => {
     take,
     ...(decoded && { cursor: { id: BigInt(decoded.id) }, skip: 1 }),
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    where: { deletedAt: null },
+    where: {
+      deletedAt: null,
+      ...(filter.regionSido && { regionSido: filter.regionSido }),
+      ...(filter.regionSigungu && { regionSigungu: filter.regionSigungu }),
+    },
   });
 
   const hasNext = designers.length > limit;
@@ -46,7 +64,7 @@ const findDesignerById = async (id: number) =>
     where: { id: BigInt(id) },
   });
 
-const createDesigner = async (userId: string, nickname: string) => {
+const createDesigner = async (userId: string, nickname: string, region?: DesignerRegionFields) => {
   const existing = await prisma.designer.findUnique({ where: { userId } });
   if (existing) {
     throw new AppError('이미 디자이너 프로필이 있습니다.', 409, 'DESIGNER_ALREADY_EXISTS');
@@ -56,14 +74,24 @@ const createDesigner = async (userId: string, nickname: string) => {
     data: {
       nickname,
       userId,
+      ...(region && {
+        regionSido: region.regionSido,
+        regionSigungu: region.regionSigungu,
+      }),
     },
   });
 };
 
-const updateDesigner = async (id: number, nickname: string) =>
+const updateDesigner = async (id: number, nickname: string, region?: DesignerRegionFields) =>
   prisma.designer.update({
     where: { id: BigInt(id) },
-    data: { nickname },
+    data: {
+      nickname,
+      ...(region && {
+        regionSido: region.regionSido,
+        regionSigungu: region.regionSigungu,
+      }),
+    },
   });
 
 const deleteDesigner = async (id: number) =>

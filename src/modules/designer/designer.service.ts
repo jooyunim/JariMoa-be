@@ -57,8 +57,22 @@ const toPublicCalendarBlock = (row: CalendarBlock): PublicCalendarBlock => ({
   designerId: row.designerId.toString(),
 });
 
-const getDesignerListService = async (limit: number, cursor?: string) => {
-  const { data, nextCursor } = await findDesignerList(limit, cursor);
+type DesignerListFilter = {
+  regionSido?: string;
+  regionSigungu?: string;
+};
+
+type DesignerRegionFields = {
+  regionSido: string | null;
+  regionSigungu: string | null;
+};
+
+const getDesignerListService = async (
+  limit: number,
+  cursor?: string,
+  filter: DesignerListFilter = {},
+) => {
+  const { data, nextCursor } = await findDesignerList(limit, cursor, filter);
   return {
     data: data.map(toPublicDesigner),
     nextCursor,
@@ -85,18 +99,26 @@ const assertDesignerOwnedByUser = async (designerId: number, userId: string) => 
   return designer;
 };
 
-const createDesignerService = async (userId: string, nickname: string) => {
-  const designer = await createDesigner(userId, nickname);
+const createDesignerService = async (
+  userId: string,
+  nickname: string,
+  region?: DesignerRegionFields,
+) => {
+  const designer = await createDesigner(userId, nickname, region);
   return toPublicDesigner(designer);
 };
 
-const updateDesignerService = async (id: number, nickname: string) => {
+const updateDesignerService = async (
+  id: number,
+  nickname: string,
+  region?: DesignerRegionFields,
+) => {
   const designer = await findDesignerById(id);
   if (!designer || designer.deletedAt) {
     throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
   }
 
-  const updated = await updateDesigner(id, nickname);
+  const updated = await updateDesigner(id, nickname, region);
   return toPublicDesigner(updated);
 };
 

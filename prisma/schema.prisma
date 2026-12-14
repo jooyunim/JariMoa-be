@@ -62,6 +62,10 @@ model Designer {
   nickname         String
   description      String?
   workplaceName    String?
+  /// 시/도 (예: 서울특별시). FE 셀렉트·코드 allowlist 검증. 카카오 later
+  regionSido       String?
+  /// 시/군/구 (예: 강남구). regionSido와 쌍
+  regionSigungu    String?
   address          String?
   status           DesignerStatus @default(ACTIVE)
   /// 고객 취소 정책. 환불·MANUAL resolve는 later → REQUIREMENTS §8 / OD-4
@@ -81,6 +85,8 @@ model Designer {
   calendarBlocks     CalendarBlock[]
   slots              Slot[]
   reservations       Reservation[]
+
+  @@index([regionSido, regionSigungu])
 }
 
 model Service {
