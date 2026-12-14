@@ -4,6 +4,7 @@ import cors from 'cors';
 import express from 'express';
 
 import authRouter from './modules/auth/auth.router';
+import designerRouter from './modules/designer/designer.router';
 import errorMiddleware from './middlewares/error.middleware';
 
 const app = express();
@@ -29,6 +30,7 @@ app.use(express.json());
 app.use(cookieParser());
 
 app.use('/auth', authRouter);
+app.use('/list', designerRouter);
 
 app.use(errorMiddleware);
 
