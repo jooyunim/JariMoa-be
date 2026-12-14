@@ -5,6 +5,9 @@ import express from 'express';
 
 import authRouter from './modules/auth/auth.router';
 import designerRouter from './modules/designer/designer.router';
+import notificationRouter, {
+  adminNotificationRouter,
+} from './modules/notification/notification.router';
 import errorMiddleware from './middlewares/error.middleware';
 
 const app = express();
@@ -31,6 +34,8 @@ app.use(cookieParser());
 
 app.use('/auth', authRouter);
 app.use('/designers', designerRouter);
+app.use('/notifications', notificationRouter);
+app.use('/admin/notifications', adminNotificationRouter);
 
 app.use(errorMiddleware);
 

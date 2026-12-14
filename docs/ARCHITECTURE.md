@@ -8,6 +8,8 @@
 2. **알림** — 앱 내 알림 (카카오 later)
 3. **인증/인가** — `CLIENT`/`DESIGNER`/`ADMIN` 회원가입·로그인 및 role별 접근 제어 ([OD-8](./OPEN-DECISIONS.md), [OD-12](./OPEN-DECISIONS.md))
 
+Later (v1 비구현): **CLIENT↔DESIGNER 실시간 채팅**, **Admin 문의(비실시간)** — [OD-13](./OPEN-DECISIONS.md).
+
 ## 2. Role별 담당
 
 | 역할 (스키마) | 담당 |
