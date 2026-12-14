@@ -113,7 +113,7 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | Method | Path | 설명 | 권한 |
 | --- | --- | --- | --- |
 | GET | `/designers` | 리스트 (정렬, 페이지네이션) | Public |
-| GET | `/designers/:id` | 상세 (CancelPolicy·안내 문구 포함 예정) | Public |
+| GET | `/designers/:id` | 상세 (CancelPolicy·안내 문구 응답 노출은 예정) | Public |
 | POST | `/designers` | 프로필 등록 (본인 User ↔ Designer) | DESIGNER |
 | PATCH | `/designers/:id` | 수정 (CancelPolicy 등) | DESIGNER(본인), ADMIN |
 | DELETE | `/designers/:id` | soft delete | DESIGNER(본인), ADMIN |
@@ -215,7 +215,7 @@ CancelPolicy 검증은 later.
 
 | 항목 | 비고 |
 | --- | --- |
-| Designer CancelPolicy 필드 | **제품 확정** — 스키마 추가 필요 [OD-4](./OPEN-DECISIONS.md) |
+| Designer CancelPolicy 필드 | **스키마 반영** (`cancelPolicy` / `cancelBeforeDays` / `cancelNotice`). GET/PATCH·고객 취소 검증·환불·MANUAL resolve는 later [OD-4](./OPEN-DECISIONS.md) |
 | Slot + version | **확정** — [OD-11](./OPEN-DECISIONS.md). 스키마 반영 |
 | Payment / HELD 플로우 | later |
 | Store / OWNER | 제품 비범위 — 도입 안 함 ([OD-2](./OPEN-DECISIONS.md)) |

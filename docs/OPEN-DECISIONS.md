@@ -51,9 +51,9 @@
 | --- | --- |
 | 승인 후 고객 취소 = 시작 24h 전까지만 | **디자이너별** `CancelPolicy` (ALWAYS / BEFORE_DAYS / NO_REFUND / MANUAL) |
 
-**문서 확정:** CancelPolicy. 스키마에는 아직 없음 → Designer에 필드 추가 필요.
+**문서 확정:** CancelPolicy. Designer에 `cancelPolicy` / `cancelBeforeDays` / `cancelNotice` 반영됨. 환불·MANUAL resolve는 later.
 
-상태: **확정 (CancelPolicy, 디자이너 단위)**
+상태: **확정 (CancelPolicy, 디자이너 단위) — 스키마 반영**
 
 ---
 
