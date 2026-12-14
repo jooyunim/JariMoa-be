@@ -12,7 +12,7 @@ model User {
   password        String
   name            String
   nickname        String?
-  phoneNumber     String    @unique
+  phoneNumber     String?   @unique
   description     String?
   role            Role
   createdAt       DateTime  @default(now()) @db.Timestamptz(3)
@@ -22,9 +22,38 @@ model User {
   suspendedReason String?
 
   designer                   Designer?
+  refreshSessions            RefreshSession[]
+  adminInvitesSent           AdminInvite[]               @relation("AdminInvitesSent")
   reservations               Reservation[]
   notificationRecipients     NotificationRecipient[]
   reservationStatusChanges   ReservationStatusHistory[]
+}
+
+model RefreshSession {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model AdminInvite {
+  id          String    @id @default(uuid()) @db.Uuid
+  email       String
+  tokenHash   String    @unique
+  invitedById String    @db.Uuid
+  expiresAt   DateTime  @db.Timestamptz(3)
+  acceptedAt  DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  invitedBy User @relation("AdminInvitesSent", fields: [invitedById], references: [id])
+
+  @@index([email])
 }
 
 model Designer {
@@ -44,6 +73,7 @@ model Designer {
   weeklySchedules    WeeklySchedule[]
   scheduleExceptions ScheduleException[]
   calendarBlocks     CalendarBlock[]
+  slots              Slot[]
   reservations       Reservation[]
 }
 
@@ -59,6 +89,8 @@ model Service {
 
   designer     Designer      @relation(fields: [designerId], references: [id])
   reservations Reservation[]
+
+  @@unique([id, designerId])
 }
 
 model WeeklySchedule {
@@ -98,6 +130,28 @@ model CalendarBlock {
   updatedAt  DateTime          @updatedAt @db.Timestamptz(3)
 
   designer Designer @relation(fields: [designerId], references: [id])
+  slots    Slot[]
+}
+
+/// 디자이너별 30분 점유 단위. 낙관적 락: version. 정책: OD-11 / REQUIREMENTS §6.3
+model Slot {
+  id              BigInt     @id @default(autoincrement())
+  designerId      BigInt
+  startAt         DateTime   @db.Timestamptz(3)
+  endAt           DateTime   @db.Timestamptz(3)
+  status          SlotStatus @default(AVAILABLE)
+  version         Int        @default(0)
+  heldUntil       DateTime?  @db.Timestamptz(3)
+  reservationId   BigInt?
+  calendarBlockId BigInt?
+  createdAt       DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @db.Timestamptz(3)
+
+  designer      Designer       @relation(fields: [designerId], references: [id])
+  reservation   Reservation?   @relation(fields: [reservationId], references: [id])
+  calendarBlock CalendarBlock? @relation(fields: [calendarBlockId], references: [id])
+
+  @@unique([designerId, startAt])
 }
 
 model Reservation {
@@ -116,7 +170,8 @@ model Reservation {
 
   user          User                       @relation(fields: [userId], references: [id])
   designer      Designer                   @relation(fields: [designerId], references: [id])
-  service       Service                    @relation(fields: [serviceId], references: [id])
+  service       Service                    @relation(fields: [serviceId, designerId], references: [id, designerId])
+  slots         Slot[]
   notifications Notification[]
   review        Review?
   statusHistory ReservationStatusHistory[]
@@ -189,6 +244,13 @@ enum CalendarBlockType {
   EXTERNAL_BOOKING // 외부 예약과 연동 시
   TIME_OFF
   ETC
+}
+
+enum SlotStatus {
+  AVAILABLE
+  HELD // 결제 later 홀드
+  RESERVED
+  BLOCKED // CalendarBlock 차단
 }
 
 enum NotificationType {
