@@ -67,8 +67,9 @@ const updateDesigner = async (id: number, nickname: string) =>
   });
 
 const deleteDesigner = async (id: number) =>
-  prisma.designer.delete({
+  prisma.designer.update({
     where: { id: BigInt(id) },
+    data: { deletedAt: new Date() },
   });
 
 type WeeklyScheduleInput = {

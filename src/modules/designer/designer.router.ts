@@ -17,8 +17,8 @@ const router = Router();
 router.get('/', getDesignerList);
 router.get('/:id', getDesignerById);
 router.post('/', requireAuth, requireRole('DESIGNER'), createDesigner);
-router.patch('/:id', updateDesigner);
-router.delete('/:id', deleteDesigner);
+router.patch('/:id', requireAuth, requireRole('DESIGNER', 'ADMIN'), updateDesigner);
+router.delete('/:id', requireAuth, requireRole('DESIGNER', 'ADMIN'), deleteDesigner);
 
 router.put('/:id/weekly-schedules', requireAuth, requireRole('DESIGNER'), putWeeklySchedules);
 router.put('/:id/schedule-exceptions', requireAuth, requireRole('DESIGNER'), putScheduleExceptions);
