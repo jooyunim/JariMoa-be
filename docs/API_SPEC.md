@@ -61,6 +61,11 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | `DESIGNER_CREATED` | 201 | 디자이너 등록 |
 | `DESIGNER_UPDATED` | 200 | 디자이너 수정 |
 | `DESIGNER_DELETED` | 200 | 디자이너 삭제 |
+| `SERVICE_LIST_OK` | 200 | 시술 목록 |
+| `SERVICE_CREATED` | 201 | 시술 등록 |
+| `SERVICE_UPDATED` | 200 | 시술 수정 |
+| `SERVICE_DELETED` | 200 | 시술 soft delete |
+| `SERVICE_NOT_FOUND` | 404 | 시술 없음·삭제 |
 | `VALIDATION_FAILED` | 400 | Zod 등 입력 검증 실패 |
 | `UNAUTHORIZED` | 401 | 미인증 |
 | `FORBIDDEN` | 403 | 권한 없음 |
