@@ -156,7 +156,7 @@ GET  /auth/me      → User (password 제외, deleted/suspended 거부)
 
 - 중복 예약 검사: 구간 N슬롯 `AVAILABLE` + `version` 조건부 갱신 ([§6.6](#66-동시성-제어-slot--낙관적-락))
 - 취소·상태 변경 권한 (본인 client / 해당 designer)
-- CancelPolicy에 따른 고객 취소·취소 요청 (스키마 필드 미반영 → 구현 전 추가)
+- CancelPolicy에 따른 고객 취소·취소 요청 (스키마 반영됨. API·검증·MANUAL resolve는 later)
 - 리뷰: 조건 충족 + 본인 + 1회
 
 상태 변경·슬롯/예약 해제는 **트랜잭션**. 알림은 **커밋 성공 후** 발송.

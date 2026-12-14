@@ -57,16 +57,22 @@ model AdminInvite {
 }
 
 model Designer {
-  id            BigInt         @id @default(autoincrement())
-  userId        String         @unique @db.Uuid
-  nickname      String
-  description   String?
-  workplaceName String?
-  address       String?
-  status        DesignerStatus @default(ACTIVE)
-  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime       @updatedAt @db.Timestamptz(3)
-  deletedAt     DateTime?      @db.Timestamptz(3)
+  id               BigInt         @id @default(autoincrement())
+  userId           String         @unique @db.Uuid
+  nickname         String
+  description      String?
+  workplaceName    String?
+  address          String?
+  status           DesignerStatus @default(ACTIVE)
+  /// 고객 취소 정책. 환불·MANUAL resolve는 later → REQUIREMENTS §8 / OD-4
+  cancelPolicy     CancelPolicy   @default(ALWAYS)
+  /// `BEFORE_DAYS`일 때 시작 N일 전까지만 즉시 취소(환불) 구간. 그 외 정책에서는 null
+  cancelBeforeDays Int?
+  /// 취소 안내 문구 (특히 MANUAL). 디자이너 상세 노출용
+  cancelNotice     String?
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @db.Timestamptz(3)
+  deletedAt        DateTime?      @db.Timestamptz(3)
 
   user               User                @relation(fields: [userId], references: [id])
   services           Service[]
@@ -233,6 +239,13 @@ enum Role {
 enum DesignerStatus {
   ACTIVE
   INACTIVE
+}
+
+enum CancelPolicy {
+  ALWAYS
+  BEFORE_DAYS
+  NO_REFUND
+  MANUAL
 }
 
 enum ScheduleExceptionType {
