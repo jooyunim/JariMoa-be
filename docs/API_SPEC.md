@@ -61,6 +61,11 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | `DESIGNER_CREATED` | 201 | 디자이너 등록 |
 | `DESIGNER_UPDATED` | 200 | 디자이너 수정 |
 | `DESIGNER_DELETED` | 200 | 디자이너 삭제 |
+| `SERVICE_LIST_OK` | 200 | 시술 목록 |
+| `SERVICE_CREATED` | 201 | 시술 등록 |
+| `SERVICE_UPDATED` | 200 | 시술 수정 |
+| `SERVICE_DELETED` | 200 | 시술 soft delete |
+| `SERVICE_NOT_FOUND` | 404 | 시술 없음·삭제 |
 | `VALIDATION_FAILED` | 400 | Zod 등 입력 검증 실패 |
 | `UNAUTHORIZED` | 401 | 미인증 |
 | `FORBIDDEN` | 403 | 권한 없음 |
@@ -145,7 +150,8 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | Method | Path | 설명 | 권한 |
 | --- | --- | --- | --- |
 | POST | `/reservations` | 예약 생성 → **RESERVED** (자동 확정). 결제 도입 후 PENDING 가능 | CLIENT |
-| POST | `/reservations/:id/cancel` | 고객 취소 (CancelPolicy). `MANUAL`이면 취소 요청 | CLIENT(본인) |
+| PATCH | `/reservations/:id` | 스케줄 수정(재점유). body: `startAt`. `endAt`은 시술 duration으로 산출. `RESERVED`만 | CLIENT(본인) |
+| POST | `/reservations/:id/cancel` | 고객 취소. CancelPolicy 스키마·검증은 later(현재 RESERVED면 즉시 취소) | CLIENT(본인) |
 | POST | `/reservations/:id/designer-cancel` | 디자이너 취소 (정책 무관) | DESIGNER |
 | POST | `/reservations/:id/cancel-requests/:requestId/resolve` | `MANUAL` 요청 처리·환불 선택 (later/스키마 시) | DESIGNER |
 | PATCH | `/reservations/:id/status` | COMPLETED / NO_SHOW | DESIGNER |
@@ -156,13 +162,13 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 
 **폐기:** `POST .../approve`, `POST .../reject` (승인형 확정 없음 → [OD-3](./OPEN-DECISIONS.md)).
 
-서버 검증: 30분 단위, 시작 30분 전, 예약 가능 범위(D+0~D+55), 영업시간, Slot 점유, CancelPolicy. ([ARCHITECTURE.md](./ARCHITECTURE.md) §6·§6.7)
+서버 검증: 30분 단위, 시작 30분 전, 예약 가능 범위(D+0~D+55), 영업시간, Slot 점유. CancelPolicy는 later. ([ARCHITECTURE.md](./ARCHITECTURE.md) §6·§6.7)
 
-#### `POST /reservations` 실패 code (초안)
+#### `POST /reservations` 실패 code
 
-미구현. FE 분기·구현 시 이 표를 따른다.  
 검증 규칙 SSOT: [ARCHITECTURE.md](./ARCHITECTURE.md) §6.  
-Zod/형식은 `VALIDATION_FAILED`. **과거·30분 마감은** `RESERVATION_TOO_LATE`로 **분리**.
+Zod/형식은 `VALIDATION_FAILED`. **과거·30분 마감은** `RESERVATION_TOO_LATE`로 **분리**.  
+CancelPolicy 검증은 later.
 
 | code | HTTP | 설명 |
 | --- | --- | --- |
