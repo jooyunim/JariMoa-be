@@ -1,6 +1,35 @@
 import 'dotenv/config';
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
 import express from 'express';
 
+import authRouter from './modules/auth/auth.router';
+import errorMiddleware from './middlewares/error.middleware';
+
 const app = express();
+
+const feOrigins = (process.env.FE_ORIGINS ?? 'http://localhost:3000')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter((origin) => origin.length > 0);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || feOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
+    credentials: true,
+  }),
+);
+app.use(express.json());
+app.use(cookieParser());
+
+app.use('/auth', authRouter);
+
+app.use(errorMiddleware);
 
 export default app;
