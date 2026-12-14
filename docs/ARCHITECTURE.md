@@ -210,7 +210,7 @@ GET  /auth/me      → User (password 제외, deleted/suspended 거부)
 | --- | --- |
 | Slot generation | 매일 `KST 02:00` — 58일 범위에서 없는 Slot만 채움 (`ON CONFLICT DO NOTHING`, 디자이너/청크 단위 트랜잭션) |
 | Reconciliation | 매일 `KST 03:00` — Read-Only 정합성 점검·알림 (02:00 배치 성공 여부 포함, 결제 later 시 확장) |
-| Reminder | 예약 24h 전 → `REMINDER` |
+| Reminder | 매시 KST 정각 — `startAt`이 now+24h~+25h인 `RESERVED` → client `REMINDER` (reservationId당 1회) |
 | Auto complete | `endAt + 30m` 후 RESERVED → COMPLETED → `REVIEW_REQUEST` |
 | Hold expiry | 결제 later: `heldUntil < now` 인 `HELD` → `AVAILABLE` |
 

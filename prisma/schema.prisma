@@ -258,6 +258,7 @@ enum NotificationType {
   RESERVATION_REQUESTED // 예약 요청
   RESERVED // 예약 승인
   REJECTED // 예약 거절
+  UPDATED // 예약 수정(재예약)
   CANCELED // 예약 취소
   REMINDER // 예약 전 알림
   REVIEW_REQUEST // 리뷰 작성 요청

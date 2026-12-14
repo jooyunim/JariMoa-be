@@ -182,7 +182,7 @@ CalendarBlockType:      EXTERNAL_BOOKING | TIME_OFF | ETC
 SlotStatus:             AVAILABLE | HELD | RESERVED | BLOCKED
 ReservationStatus:      PENDING | RESERVED | REJECTED | COMPLETED | NO_SHOW | CANCELED
 NotificationType:       GENERAL | RESERVATION_REQUESTED | RESERVED | REJECTED
-                        | CANCELED | REMINDER | REVIEW_REQUEST | REVIEW_CREATED
+                        | UPDATED | CANCELED | REMINDER | REVIEW_REQUEST | REVIEW_CREATED
 NotificationStatus:     READ | UNREAD
 ```
 
@@ -237,7 +237,6 @@ NotificationStatus:     READ | UNREAD
 | --- | --- |
 | Designer `CancelPolicy` (+ beforeDays, 안내 문구) | 없음 |
 | Payment / 예약금 | `priceSnapshot`만. Slot에 `HELD`/`heldUntil` 스키마만 준비, 결제 로직 later |
-| NotificationType `UPDATED` | 없음 |
 | `REJECTED` 제거 | enum에 잔존 (미사용 예정) |
 
 **제품 비범위:** Role `OWNER`, Store 다중 ([OD-2](./OPEN-DECISIONS.md)). later 전환 계획 없음.
