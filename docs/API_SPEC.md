@@ -1,11 +1,10 @@
 # API Spec (v1 초안)
 
-권한: `Public` / `CLIENT` / `DESIGNER` / `ADMIN` / `AUTH`(로그인) — **목표 계약**  
-베이스: Express. Cookie 인가는 later.  
-대부분 **미구현**. 경로·권한 초안.
+권한: `Public` / `CLIENT` / `DESIGNER` / `ADMIN` / `AUTH`(로그인)  
+베이스: Express + HttpOnly Cookie auth/role middleware (`CLIENT`/`DESIGNER`/`ADMIN` 분리 → [OD-8](./OPEN-DECISIONS.md), [OD-12](./OPEN-DECISIONS.md)).  
+Auth 모듈 구현. 나머지 경로·권한은 초안.
 
-> **현재(데모):** 인증·role middleware 없음. API는 사실상 Public처럼 동작. 역할 화면은 FE에서 전환. [OD-8](./OPEN-DECISIONS.md)  
-> 요구사항의 OWNER/Store API는 제품 방향. 현재 스키마는 Designer 중심이라 아래는 Designer 기준으로 적고, Store 경로는 확장 후보로 병기.
+> **SSOT:** Designer 1프로필. OWNER/Store API **비범위** ([OD-2](./OPEN-DECISIONS.md)).
 
 ---
 
@@ -38,6 +37,21 @@
 
 예상 밖 예외: HTTP 500, `code: "INTERNAL_ERROR"`.
 
+### HTTP status (확정)
+
+FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣을 때 이 표를 따른다.
+
+| HTTP | 언제 |
+| --- | --- |
+| 200 | 조회·수정·삭제 성공 |
+| 201 | 생성 성공 |
+| 400 | 입력 형식·필수값 (Zod 등) |
+| 401 | 미인증 |
+| 403 | 권한 없음 |
+| 404 | 리소스 없음 |
+| 409 | 충돌 (예약 시간 겹침 등) |
+| 500 | 예상 밖 서버 오류 |
+
 ### code (현재 구현)
 
 | code | HTTP | 설명 |
@@ -48,6 +62,22 @@
 | `DESIGNER_UPDATED` | 200 | 디자이너 수정 |
 | `DESIGNER_DELETED` | 200 | 디자이너 삭제 |
 | `VALIDATION_FAILED` | 400 | Zod 등 입력 검증 실패 |
+| `UNAUTHORIZED` | 401 | 미인증 |
+| `FORBIDDEN` | 403 | 권한 없음 |
+| `INVALID_CREDENTIALS` | 401 | 이메일/비밀번호 불일치 (구분 노출 없음) |
+| `ACCOUNT_DELETED` | 401 | 탈퇴 계정 |
+| `ACCOUNT_SUSPENDED` | 401 | 정지 계정 |
+| `EMAIL_ALREADY_EXISTS` | 409 | 이메일 중복 |
+| `PHONE_ALREADY_EXISTS` | 409 | 휴대전화 중복 |
+| `INVITE_INVALID` | 400 | 초대 토큰 무효·이미 사용 |
+| `INVITE_EXPIRED` | 400 | 초대 만료 |
+| `SIGNUP_OK` | 201 | 회원가입 |
+| `LOGIN_OK` | 200 | 로그인 |
+| `LOGOUT_OK` | 200 | 로그아웃 |
+| `REFRESH_OK` | 200 | 토큰 재발급 |
+| `ME_OK` | 200 | 현재 사용자 |
+| `ADMIN_INVITE_CREATED` | 201 | admin 초대 발송 |
+| `ADMIN_INVITE_ACCEPTED` | 201 | 초대로 admin 가입 |
 | `DESIGNER_NOT_FOUND` | 404 | 디자이너 없음/삭제됨 |
 | `INTERNAL_ERROR` | 500 | 처리되지 않은 서버 오류 |
 
@@ -59,16 +89,17 @@
 
 | Method | Path | 설명 | 권한 |
 | --- | --- | --- | --- |
-| POST | `/auth/signup` | 회원가입 (CLIENT/DESIGNER). ADMIN은 초대 토큰 | Public |
+| POST | `/auth/signup` | body `role: CLIENT\|DESIGNER` + 역할별 필드. ADMIN 거부 | Public |
 | POST | `/auth/login` | 로그인 → Cookie. deleted/suspended 거부 | Public |
-| POST | `/auth/logout` | 쿠키 삭제 | AUTH |
-| POST | `/auth/refresh` | access 재발급 | AUTH |
-| GET | `/auth/me` | 현재 사용자 | AUTH |
-| POST | `/auth/admin/invites` | admin 초대 (Resend) | ADMIN |
-| POST | `/auth/admin/invites/accept` | 초대로 admin 가입 | Public |
-| GET | `/account/me` | 프로필 (또는 `/auth/me` 통합) | AUTH |
+| POST | `/auth/logout` | RefreshSession revoke + 쿠키 삭제 | AUTH |
+| POST | `/auth/refresh` | refresh 로테이션 + access 재발급 (refresh cookie) | Public (refresh cookie) |
+| GET | `/auth/me` | 현재 사용자 (password 제외) | AUTH |
+| POST | `/auth/admin/invites` | admin 초대 (Resend, 미설정 시 로그) | ADMIN |
+| POST | `/auth/admin/invites/accept` | body: token, email, password, passwordConfirm, name | Public |
 | PATCH | `/account/me` | 프로필 수정 | AUTH |
 | POST | `/account/withdraw` | 탈퇴 (익명화 + deletedAt) | AUTH |
+
+> 현재 사용자 조회는 **`GET /auth/me`만**. Cookie·TTL: [OD-12](./OPEN-DECISIONS.md).
 
 ---
 
@@ -77,17 +108,29 @@
 | Method | Path | 설명 | 권한 |
 | --- | --- | --- | --- |
 | GET | `/designers` | 리스트 (정렬, 페이지네이션) | Public |
-| GET | `/designers/:id` | 상세 | Public |
+| GET | `/designers/:id` | 상세 (CancelPolicy·안내 문구 포함 예정) | Public |
 | POST | `/designers` | 프로필 등록 (본인 User ↔ Designer) | DESIGNER |
-| PATCH | `/designers/:id` | 수정 | DESIGNER(본인), ADMIN |
+| PATCH | `/designers/:id` | 수정 (CancelPolicy 등) | DESIGNER(본인), ADMIN |
 | DELETE | `/designers/:id` | soft delete | DESIGNER(본인), ADMIN |
 | GET | `/designers/:id/services` | 시술 리스트 | Public |
 | POST | `/designers/:id/services` | 시술 등록 | DESIGNER(본인) |
 | PATCH | `/services/:id` | 시술 수정 | DESIGNER |
 | DELETE | `/services/:id` | 시술 soft delete | DESIGNER |
-| PUT | `/designers/:id/weekly-schedules` | 주간 영업 | DESIGNER |
-| PUT | `/designers/:id/schedule-exceptions` | 특정일 휴무/커스텀 | DESIGNER |
+| PUT | `/designers/:id/weekly-schedules` | 주간 영업 (Slot 58일 동기화, 단일 트랜잭션) | DESIGNER |
+| PUT | `/designers/:id/schedule-exceptions` | 특정일 휴무/커스텀 (같은 date upsert, Slot 동기화) | DESIGNER |
+| POST | `/designers/:id/calendar-blocks` | 구간 차단 (`AVAILABLE → BLOCKED`) | DESIGNER(본인) |
+| DELETE | `/designers/:id/calendar-blocks/:blockId` | 차단 해제 (`BLOCKED → AVAILABLE` 또는 영업시간 밖이면 Slot 삭제) | DESIGNER(본인) |
 | GET | `/designers/:id/stats` | 월별 예약 건수 등 | DESIGNER(본인), ADMIN |
+
+스케줄·CalendarBlock 쓰기 규칙: [OD-10](./OPEN-DECISIONS.md), Slot 동기화: [OD-11](./OPEN-DECISIONS.md) / [ARCHITECTURE.md](./ARCHITECTURE.md) §6.7.
+
+#### 스케줄·CalendarBlock 쓰기 실패 code (초안)
+
+| code | HTTP | 설명 |
+| --- | --- | --- |
+| `VALIDATION_FAILED` | 400 | Zod·형식. CalendarBlock `startAt`/`endAt`이 30분 격자가 아님 |
+| `CALENDAR_BLOCK_CONFLICT` | 409 | 동일 디자이너 블록 구간 겹침, 또는 대상 Slot이 `RESERVED`/`BLOCKED`라 차단 등록 불가(부분 차단 없음) |
+| `RESERVATION_TIME_CONFLICT` | 409 | 스케줄 축소·Slot 삭제와 고객 예약이 같은 칸을 두고 경쟁해 조건부 갱신/삭제가 실패한 경우(예약 생성과 동일 code 재사용 가능) |
 
 ---
 
@@ -95,18 +138,38 @@
 
 | Method | Path | 설명 | 권한 |
 | --- | --- | --- | --- |
-| POST | `/reservations` | PENDING 생성 | CLIENT |
-| POST | `/reservations/:id/approve` | 승인 → RESERVED | DESIGNER |
-| POST | `/reservations/:id/reject` | 거절 → REJECTED | DESIGNER |
-| POST | `/reservations/:id/cancel` | 고객 취소 | CLIENT(본인) |
-| POST | `/reservations/:id/designer-cancel` | 디자이너 취소 | DESIGNER |
+| POST | `/reservations` | 예약 생성 → **RESERVED** (자동 확정). 결제 도입 후 PENDING 가능 | CLIENT |
+| POST | `/reservations/:id/cancel` | 고객 취소 (CancelPolicy). `MANUAL`이면 취소 요청 | CLIENT(본인) |
+| POST | `/reservations/:id/designer-cancel` | 디자이너 취소 (정책 무관) | DESIGNER |
+| POST | `/reservations/:id/cancel-requests/:requestId/resolve` | `MANUAL` 요청 처리·환불 선택 (later/스키마 시) | DESIGNER |
 | PATCH | `/reservations/:id/status` | COMPLETED / NO_SHOW | DESIGNER |
 | GET | `/reservations/me` | 내 예약 | CLIENT |
 | GET | `/designers/:id/reservations` | 디자이너 예약 목록 | DESIGNER(본인) |
 | GET | `/reservations/:id` | 상세 | CLIENT(본인) / DESIGNER / ADMIN |
 | GET | `/reservations/:id/history` | 상태 이력 | 관련자 |
 
-서버 검증: 30분 단위, 시작 30분 전, 영업시간, 시간 겹침.
+**폐기:** `POST .../approve`, `POST .../reject` (승인형 확정 없음 → [OD-3](./OPEN-DECISIONS.md)).
+
+서버 검증: 30분 단위, 시작 30분 전, 예약 가능 범위(D+0~D+55), 영업시간, Slot 점유, CancelPolicy. ([ARCHITECTURE.md](./ARCHITECTURE.md) §6·§6.7)
+
+#### `POST /reservations` 실패 code (초안)
+
+미구현. FE 분기·구현 시 이 표를 따른다.  
+검증 규칙 SSOT: [ARCHITECTURE.md](./ARCHITECTURE.md) §6.  
+Zod/형식은 `VALIDATION_FAILED`. **과거·30분 마감은** `RESERVATION_TOO_LATE`로 **분리**.
+
+| code | HTTP | 설명 |
+| --- | --- | --- |
+| `VALIDATION_FAILED` | 400 | Zod·형식 (30분 단위 시작 시각, duration 30분 배수 등) |
+| `RESERVATION_TOO_LATE` | 400 | 과거 `startAt` 또는 시작 30분 전 마감 위반 (딱 30분 전은 허용) |
+| `RESERVATION_OUT_OF_RANGE` | 400 | 예약 가능 범위(D+0~D+55) 밖 |
+| `DESIGNER_NOT_AVAILABLE` | 404 | 디자이너 없음·삭제·`INACTIVE` 등 예약 불가. **의도적으로 통합** — 고객 API에서 존재 여부/비활성을 구분하지 않음 (노출 최소화·FE 단순화). 어드민·본인 API에서 세분이 필요하면 그때 분리 검토 |
+| `SERVICE_NOT_FOUND` | 404 | 시술 없음·삭제 |
+| `SERVICE_DESIGNER_MISMATCH` | 400 | 시술이 해당 디자이너 소유가 아님 |
+| `OUTSIDE_BUSINESS_HOURS` | 400 | 영업시간·예외·CalendarBlock 밖 |
+| `RESERVATION_TIME_CONFLICT` | 409 | 동일 구간 Slot 점유 실패 (낙관적 락 version/status 불일치). 자동 재시도 없음 → [OD-11](./OPEN-DECISIONS.md) |
+
+성공 code(초안): `RESERVATION_CREATED` (201).
 
 ---
 
@@ -144,9 +207,12 @@
 
 ## 7. 확장 후보 (스키마 변경 시)
 
-Store / Slot / Payment / CancelPolicy 도입 후:
-
-- `/stores`, `/slots`, `/reservations/:id/pay` 등 — [REQUIREMENTS.md](./REQUIREMENTS.md)
+| 항목 | 비고 |
+| --- | --- |
+| Designer CancelPolicy 필드 | **제품 확정** — 스키마 추가 필요 [OD-4](./OPEN-DECISIONS.md) |
+| Slot + version | **확정** — [OD-11](./OPEN-DECISIONS.md). 스키마 반영 |
+| Payment / HELD 플로우 | later |
+| Store / OWNER | 제품 비범위 — 도입 안 함 ([OD-2](./OPEN-DECISIONS.md)) |
 
 ---
 

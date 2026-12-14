@@ -1,18 +1,33 @@
 import { Router } from 'express';
+import { requireAuth, requireRole } from '../../middlewares/auth.middleware';
 import {
   getDesignerList,
   getDesignerById,
   createDesigner,
   updateDesigner,
   deleteDesigner,
+  putWeeklySchedules,
+  putScheduleExceptions,
+  postCalendarBlock,
+  removeCalendarBlock,
 } from './designer.controller';
 
 const router = Router();
 
 router.get('/', getDesignerList);
 router.get('/:id', getDesignerById);
-router.post('/', createDesigner);
+router.post('/', requireAuth, requireRole('DESIGNER'), createDesigner);
 router.patch('/:id', updateDesigner);
 router.delete('/:id', deleteDesigner);
+
+router.put('/:id/weekly-schedules', requireAuth, requireRole('DESIGNER'), putWeeklySchedules);
+router.put('/:id/schedule-exceptions', requireAuth, requireRole('DESIGNER'), putScheduleExceptions);
+router.post('/:id/calendar-blocks', requireAuth, requireRole('DESIGNER'), postCalendarBlock);
+router.delete(
+  '/:id/calendar-blocks/:blockId',
+  requireAuth,
+  requireRole('DESIGNER'),
+  removeCalendarBlock,
+);
 
 export default router;
