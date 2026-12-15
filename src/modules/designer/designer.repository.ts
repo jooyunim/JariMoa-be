@@ -66,8 +66,22 @@ const findDesignerById = async (id: number) =>
 
 const createDesigner = async (userId: string, nickname: string, region?: DesignerRegionFields) => {
   const existing = await prisma.designer.findUnique({ where: { userId } });
-  if (existing) {
+  if (existing && !existing.deletedAt) {
     throw new AppError('이미 디자이너 프로필이 있습니다.', 409, 'DESIGNER_ALREADY_EXISTS');
+  }
+
+  if (existing?.deletedAt) {
+    return prisma.designer.update({
+      where: { userId },
+      data: {
+        nickname,
+        deletedAt: null,
+        ...(region && {
+          regionSido: region.regionSido,
+          regionSigungu: region.regionSigungu,
+        }),
+      },
+    });
   }
 
   return prisma.designer.create({
@@ -95,8 +109,9 @@ const updateDesigner = async (id: number, nickname: string, region?: DesignerReg
   });
 
 const deleteDesigner = async (id: number) =>
-  prisma.designer.delete({
+  prisma.designer.update({
     where: { id: BigInt(id) },
+    data: { deletedAt: new Date() },
   });
 
 type WeeklyScheduleInput = {

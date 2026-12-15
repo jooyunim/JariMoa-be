@@ -10,6 +10,7 @@ import {
 } from '../../lib/kst';
 import { assertThirtyMinuteGrid } from '../../lib/slot-grid';
 import { getBusinessWindowsForDay, overlaps } from '../../lib/slot-sync';
+import { createNotificationService } from '../notification/notification.service';
 import {
   cancelReservationWithSlots,
   createReservedReservation,
@@ -29,6 +30,29 @@ import {
 const BOOKING_RANGE_DAYS = 56;
 
 type JsonReservation = Record<string, unknown>;
+
+/** 예약 트랜잭션 커밋 후 발송. 실패해도 예약 API는 성공 유지. */
+const notifyReservationEvent = async (params: {
+  notificationType: 'RESERVED' | 'UPDATED' | 'CANCELED';
+  reservationId: bigint;
+  clientUserId: string;
+  designerUserId: string;
+  content: string;
+}): Promise<void> => {
+  try {
+    await createNotificationService({
+      notificationType: params.notificationType,
+      content: params.content,
+      reservationId: Number(params.reservationId),
+      receiverIds: [params.clientUserId, params.designerUserId],
+    });
+  } catch (error: unknown) {
+    console.error(
+      `[notification] ${params.notificationType} failed reservationId=${String(params.reservationId)}`,
+      error,
+    );
+  }
+};
 
 const toJsonReservation = (row: {
   id: bigint;
@@ -197,6 +221,14 @@ const createReservationService = async (
     requestMessage: body.requestMessage,
   });
 
+  await notifyReservationEvent({
+    notificationType: 'RESERVED',
+    reservationId: created.id,
+    clientUserId: created.userId,
+    designerUserId: created.designer.userId,
+    content: '예약이 확정되었습니다.',
+  });
+
   return toJsonReservation(created);
 };
 
@@ -268,6 +300,15 @@ const cancelByClientService = async (reservationId: number, userId: string) => {
     reservationId,
     changedById: userId,
   });
+
+  await notifyReservationEvent({
+    notificationType: 'CANCELED',
+    reservationId: canceled.id,
+    clientUserId: canceled.userId,
+    designerUserId: canceled.designer.userId,
+    content: '예약이 취소되었습니다.',
+  });
+
   return toJsonReservation(canceled);
 };
 
@@ -284,6 +325,15 @@ const cancelByDesignerService = async (reservationId: number, userId: string, re
     changedById: userId,
     reason,
   });
+
+  await notifyReservationEvent({
+    notificationType: 'CANCELED',
+    reservationId: canceled.id,
+    clientUserId: canceled.userId,
+    designerUserId: canceled.designer.userId,
+    content: '예약이 취소되었습니다.',
+  });
+
   return toJsonReservation(canceled);
 };
 
@@ -373,6 +423,15 @@ const rescheduleReservationService = async (
     newStartAt: startAt,
     newEndAt: endAt,
   });
+
+  await notifyReservationEvent({
+    notificationType: 'UPDATED',
+    reservationId: updated.id,
+    clientUserId: updated.userId,
+    designerUserId: updated.designer.userId,
+    content: '예약 일정이 변경되었습니다.',
+  });
+
   return toJsonReservation(updated);
 };
 

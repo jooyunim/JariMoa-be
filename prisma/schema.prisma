@@ -236,6 +236,13 @@ model Review {
   reservation Reservation @relation(fields: [reservationId], references: [id])
 }
 
+/// 배치 잡 조회 구간 워터마크. `watermark`는 처리 완료한 startAt 구간의 exclusive end(UTC).
+model JobWatermark {
+  jobName   String   @id @db.VarChar(64)
+  watermark DateTime @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
 enum Role {
   CLIENT
   DESIGNER
@@ -277,6 +284,7 @@ enum NotificationType {
   RESERVATION_REQUESTED // 예약 요청
   RESERVED // 예약 승인
   REJECTED // 예약 거절
+  UPDATED // 예약 수정(재예약)
   CANCELED // 예약 취소
   REMINDER // 예약 전 알림
   REVIEW_REQUEST // 리뷰 작성 요청

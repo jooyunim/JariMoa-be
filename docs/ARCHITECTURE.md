@@ -8,6 +8,8 @@
 2. **알림** — 앱 내 알림 (카카오 later)
 3. **인증/인가** — `CLIENT`/`DESIGNER`/`ADMIN` 회원가입·로그인 및 role별 접근 제어 ([OD-8](./OPEN-DECISIONS.md), [OD-12](./OPEN-DECISIONS.md))
 
+Later (v1 비구현): **CLIENT↔DESIGNER 실시간 채팅**, **Admin 문의(비실시간)** — [OD-13](./OPEN-DECISIONS.md).
+
 ## 2. Role별 담당
 
 | 역할 (스키마) | 담당 |
@@ -208,7 +210,7 @@ GET  /auth/me      → User (password 제외, deleted/suspended 거부)
 | --- | --- |
 | Slot generation | 매일 `KST 02:00` — 58일 범위에서 없는 Slot만 채움 (`ON CONFLICT DO NOTHING`, 디자이너/청크 단위 트랜잭션) |
 | Reconciliation | 매일 `KST 03:00` — Read-Only 정합성 점검·알림 (02:00 배치 성공 여부 포함, 결제 later 시 확장) |
-| Reminder | 예약 24h 전 → `REMINDER` |
+| Reminder | 매시 KST 정각(+기동 시 1회) — `JobWatermark`로 미처리 `startAt` 구간 보충 후, 행 잠금·상태/`startAt` 재검증 하에 client `REMINDER` (reservationId당 1회) |
 | Auto complete | `endAt + 30m` 후 RESERVED → COMPLETED → `REVIEW_REQUEST` |
 | Hold expiry | 결제 later: `heldUntil < now` 인 `HELD` → `AVAILABLE` |
 

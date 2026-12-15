@@ -175,6 +175,10 @@ User (CLIENT | DESIGNER | ADMIN)
 
 `reservationId` **unique** (예약당 1개). rating, content, soft delete.
 
+### JobWatermark
+
+배치 잡 처리 구간 워터마크. `jobName` PK, `watermark`는 처리 완료한 조회 구간의 exclusive end(UTC). 예: 예약 리마인더는 `startAt` 커버 상한.
+
 ---
 
 ## 3. Enum
@@ -187,7 +191,7 @@ CalendarBlockType:      EXTERNAL_BOOKING | TIME_OFF | ETC
 SlotStatus:             AVAILABLE | HELD | RESERVED | BLOCKED
 ReservationStatus:      PENDING | RESERVED | REJECTED | COMPLETED | NO_SHOW | CANCELED
 NotificationType:       GENERAL | RESERVATION_REQUESTED | RESERVED | REJECTED
-                        | CANCELED | REMINDER | REVIEW_REQUEST | REVIEW_CREATED
+                        | UPDATED | CANCELED | REMINDER | REVIEW_REQUEST | REVIEW_CREATED
 NotificationStatus:     READ | UNREAD
 ```
 
@@ -242,7 +246,6 @@ NotificationStatus:     READ | UNREAD
 | --- | --- |
 | Designer `CancelPolicy` (+ beforeDays, 안내 문구) | **반영됨** (`cancelPolicy` / `cancelBeforeDays` / `cancelNotice`). 환불·MANUAL resolve는 later |
 | Payment / 예약금 | `priceSnapshot`만. Slot에 `HELD`/`heldUntil` 스키마만 준비, 결제 로직 later |
-| NotificationType `UPDATED` | 없음 |
 | `REJECTED` 제거 | enum에 잔존 (미사용 예정) |
 
 **제품 비범위:** Role `OWNER`, Store 다중 ([OD-2](./OPEN-DECISIONS.md)). later 전환 계획 없음.
