@@ -84,6 +84,12 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | `ADMIN_INVITE_CREATED` | 201 | admin 초대 발송 |
 | `ADMIN_INVITE_ACCEPTED` | 201 | 초대로 admin 가입 |
 | `DESIGNER_NOT_FOUND` | 404 | 디자이너 없음/삭제됨 |
+| `NOTIFICATION_LIST_OK` | 200 | 내 알림 목록 |
+| `NOTIFICATION_READ_OK` | 200 | 알림 읽음 |
+| `NOTIFICATION_READ_ALL_OK` | 200 | 전체 읽음 |
+| `NOTIFICATION_BROADCAST_OK` | 201 | GENERAL 공지 발송 |
+| `NOTIFICATION_NOT_FOUND` | 404 | 알림 없음(또는 내 수신 아님) |
+| `NOTIFICATION_AUDIENCE_EMPTY` | 400 | 공지 대상 사용자 없음 |
 | `INTERNAL_ERROR` | 500 | 처리되지 않은 서버 오류 |
 
 필드별 validation `errors[]` 형태는 later.
@@ -195,9 +201,15 @@ CancelPolicy 검증은 later.
 | Method | Path | 설명 | 권한 |
 | --- | --- | --- | --- |
 | GET | `/notifications` | 내 알림 | AUTH |
-| PATCH | `/notifications/:id/read` | 읽음 | AUTH |
+| PATCH | `/notifications/:id/read` | 읽음 (`:id` = notification id) | AUTH |
 | POST | `/notifications/read-all` | 전체 읽음 | AUTH |
 | POST | `/admin/notifications/broadcast` | GENERAL 공지 | ADMIN |
+
+- `GET /notifications` query: `limit`(필수, 1–100), `cursor`(optional), `status=READ\|UNREAD`(optional).  
+  응답: `data[]`, `nextCursor`, `unreadCount`.  
+  item: `id`, `recipientId`, `notificationType`, `content`, `reservationId`, `status`, `createdAt`.
+- `POST /admin/notifications/broadcast` body: `{ content, audience: CLIENT\|DESIGNER\|ALL }`.  
+  탈퇴(`deletedAt`) 제외. 수신자는 청크 `createMany`(동기, 큐 later).
 
 ---
 
