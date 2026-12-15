@@ -36,22 +36,30 @@ const findActiveUserByPhone = (phoneNumber: string): Promise<User | null> =>
     where: { phoneNumber, deletedAt: null },
   });
 
-const updateUserProfile = (params: {
+const updateUserProfile = async (params: {
   userId: string;
   name?: string;
   nickname?: string | null;
   description?: string | null;
   phoneNumber?: string;
-}): Promise<UserPublic> => {
+}): Promise<UserPublic | null> => {
   const { userId, ...data } = params;
-  return prisma.user.update({
-    where: { id: userId },
+  const result = await prisma.user.updateMany({
+    where: { id: userId, deletedAt: null },
     data: {
       ...(data.name !== undefined && { name: data.name }),
       ...(data.nickname !== undefined && { nickname: data.nickname }),
       ...(data.description !== undefined && { description: data.description }),
       ...(data.phoneNumber !== undefined && { phoneNumber: data.phoneNumber }),
     },
+  });
+
+  if (result.count === 0) {
+    return null;
+  }
+
+  return prisma.user.findUniqueOrThrow({
+    where: { id: userId },
     select: userPublicSelect,
   });
 };

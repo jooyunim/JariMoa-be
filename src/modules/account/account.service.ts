@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import type { DesignerStatus } from '@prisma/client';
+import { Prisma, type DesignerStatus } from '@prisma/client';
 import { AppError } from '../../lib/error';
 import { hashPassword } from '../../lib/password';
 import {
@@ -56,13 +56,25 @@ const updateMeService = async (userId: string, body: UpdateMeBody): Promise<Publ
     }
   }
 
-  const updated = await updateUserProfile({
-    userId,
-    ...(body.name !== undefined && { name: body.name }),
-    ...(body.nickname !== undefined && { nickname: body.nickname }),
-    ...(body.description !== undefined && { description: body.description }),
-    ...(body.phoneNumber !== undefined && { phoneNumber: body.phoneNumber }),
-  });
+  let updated: UserPublic | null;
+  try {
+    updated = await updateUserProfile({
+      userId,
+      ...(body.name !== undefined && { name: body.name }),
+      ...(body.nickname !== undefined && { nickname: body.nickname }),
+      ...(body.description !== undefined && { description: body.description }),
+      ...(body.phoneNumber !== undefined && { phoneNumber: body.phoneNumber }),
+    });
+  } catch (error: unknown) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw new AppError('이미 사용 중인 휴대전화입니다.', 409, 'PHONE_ALREADY_EXISTS');
+    }
+    throw error;
+  }
+
+  if (!updated) {
+    throw new AppError('탈퇴한 계정입니다.', 401, 'ACCOUNT_DELETED');
+  }
 
   return toPublicUser(updated);
 };

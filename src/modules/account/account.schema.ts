@@ -13,7 +13,7 @@ const parseWithZod = <T>(schema: z.ZodType<T>, data: unknown): T => {
 const phoneSchema = z
   .string()
   .min(1, { error: '휴대전화를 입력해 주세요.' })
-  .regex(/^[0-9+\- ]{8,20}$/, { error: '휴대전화 형식이 올바르지 않습니다.' });
+  .regex(/^(?=.*[0-9])[0-9+\- ]{8,20}$/, { error: '휴대전화 형식이 올바르지 않습니다.' });
 
 const updateMeBodySchema = z
   .object({
