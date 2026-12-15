@@ -20,8 +20,26 @@ const notificationIdParamSchema = z.object({
   id: notificationIdSchema,
 });
 
+/** NotificationRecipient.id (PostgreSQL BIGINT / signed 63-bit) */
+const PG_BIGINT_MAX = 9223372036854775807n;
+
+const notificationCursorIdSchema = z
+  .string()
+  .regex(/^[1-9]\d*$/, { error: '유효하지 않은 cursor입니다.' })
+  .refine(
+    (value) => {
+      try {
+        const id = BigInt(value);
+        return id <= PG_BIGINT_MAX;
+      } catch {
+        return false;
+      }
+    },
+    { error: '유효하지 않은 cursor입니다.' },
+  );
+
 const notificationCursorSchema = z.object({
-  id: z.string().min(1, { error: '유효하지 않은 cursor입니다.' }),
+  id: notificationCursorIdSchema,
   createdAt: z.iso.datetime({ error: '유효하지 않은 cursor입니다.' }),
 });
 

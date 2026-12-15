@@ -135,6 +135,70 @@ const createNotificationWithRecipients = async (input: CreateNotificationInput) 
   });
 };
 
+type TryCreateReservationReminderInput = {
+  reservationId: bigint;
+  windowStart: Date;
+  windowEnd: Date;
+  content: string;
+};
+
+/**
+ * 예약 행 잠금 후 RESERVED·startAt 구간을 재검증하고 REMINDER를 1회 생성.
+ * 취소·일정 변경·이미 발송된 경우 skipped.
+ */
+const tryCreateReservationReminder = async (
+  input: TryCreateReservationReminderInput,
+): Promise<'sent' | 'skipped'> =>
+  prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Reservation" WHERE id = ${input.reservationId} FOR UPDATE`;
+
+    const reservation = await tx.reservation.findFirst({
+      where: {
+        id: input.reservationId,
+        deletedAt: null,
+        reservationStatus: 'RESERVED',
+        startAt: {
+          gte: input.windowStart,
+          lt: input.windowEnd,
+        },
+      },
+      select: { id: true, userId: true },
+    });
+
+    if (!reservation) {
+      return 'skipped';
+    }
+
+    const existing = await tx.notification.findFirst({
+      where: {
+        reservationId: reservation.id,
+        notificationType: 'REMINDER',
+      },
+      select: { id: true },
+    });
+
+    if (existing) {
+      return 'skipped';
+    }
+
+    const notification = await tx.notification.create({
+      data: {
+        notificationType: 'REMINDER',
+        content: input.content,
+        reservationId: reservation.id,
+      },
+    });
+
+    await tx.notificationRecipient.create({
+      data: {
+        notificationId: notification.id,
+        receiverId: reservation.userId,
+      },
+    });
+
+    return 'sent';
+  });
+
 const findAudienceUserIds = async (audience: 'CLIENT' | 'DESIGNER' | 'ALL') => {
   const roles: Role[] =
     audience === 'ALL' ? ['CLIENT', 'DESIGNER'] : audience === 'CLIENT' ? ['CLIENT'] : ['DESIGNER'];
@@ -157,7 +221,12 @@ export {
   markRecipientRead,
   markAllRead,
   createNotificationWithRecipients,
+  tryCreateReservationReminder,
   findAudienceUserIds,
   RECIPIENT_CHUNK_SIZE,
 };
-export type { RecipientWithNotification, CreateNotificationInput };
+export type {
+  RecipientWithNotification,
+  CreateNotificationInput,
+  TryCreateReservationReminderInput,
+};

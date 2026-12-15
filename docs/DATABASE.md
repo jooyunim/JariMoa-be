@@ -170,6 +170,10 @@ User (CLIENT | DESIGNER | ADMIN)
 
 `reservationId` **unique** (예약당 1개). rating, content, soft delete.
 
+### JobWatermark
+
+배치 잡 처리 구간 워터마크. `jobName` PK, `watermark`는 처리 완료한 조회 구간의 exclusive end(UTC). 예: 예약 리마인더는 `startAt` 커버 상한.
+
 ---
 
 ## 3. Enum
