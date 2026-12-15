@@ -14,6 +14,7 @@ const designerListQuerySchema = z
       .int({ error: 'limit은 1 이상이어야 합니다.' })
       .positive({ error: 'limit은 1 이상이어야 합니다.' }),
     cursor: z.string().min(1).optional(),
+    q: z.string().trim().min(1).optional(),
     regionSido: z.string().min(1).optional(),
     regionSigungu: z.string().min(1).optional(),
   })

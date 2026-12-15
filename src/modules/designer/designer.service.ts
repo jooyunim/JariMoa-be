@@ -28,7 +28,10 @@ type Actor = {
   role: Role;
 };
 
-type PublicDesigner = Omit<Designer, 'id'> & { id: string };
+type PublicDesigner = Omit<Designer, 'id'> & {
+  id: string;
+  minPrice: number | null;
+};
 
 type PublicWeeklySchedule = Omit<WeeklySchedule, 'id' | 'designerId'> & {
   id: string;
@@ -45,9 +48,10 @@ type PublicCalendarBlock = Omit<CalendarBlock, 'id' | 'designerId'> & {
   designerId: string;
 };
 
-const toPublicDesigner = (designer: Designer): PublicDesigner => ({
+const toPublicDesigner = (designer: Designer, minPrice: number | null = null): PublicDesigner => ({
   ...designer,
   id: designer.id.toString(),
+  minPrice,
 });
 
 const toPublicWeeklySchedule = (row: WeeklySchedule): PublicWeeklySchedule => ({
@@ -69,6 +73,7 @@ const toPublicCalendarBlock = (row: CalendarBlock): PublicCalendarBlock => ({
 });
 
 type DesignerListFilter = {
+  q?: string;
   regionSido?: string;
   regionSigungu?: string;
 };
@@ -83,10 +88,11 @@ const getDesignerListService = async (
   cursor?: string,
   filter: DesignerListFilter = {},
 ) => {
-  const { data, nextCursor } = await findDesignerList(limit, cursor, filter);
+  const { data, nextCursor, totalCount } = await findDesignerList(limit, cursor, filter);
   return {
-    data: data.map(toPublicDesigner),
+    data: data.map(({ minPrice, ...designer }) => toPublicDesigner(designer, minPrice)),
     nextCursor,
+    totalCount,
   };
 };
 

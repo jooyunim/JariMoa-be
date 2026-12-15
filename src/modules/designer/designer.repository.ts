@@ -21,9 +21,17 @@ const decodeCursor = (cursor: string): DesignerCursor => {
 };
 
 type DesignerListFilter = {
+  q?: string;
   regionSido?: string;
   regionSigungu?: string;
 };
+
+const buildDesignerListWhere = (filter: DesignerListFilter): Prisma.DesignerWhereInput => ({
+  deletedAt: null,
+  ...(filter.q ? { nickname: { contains: filter.q, mode: 'insensitive' } } : {}),
+  ...(filter.regionSido && { regionSido: filter.regionSido }),
+  ...(filter.regionSigungu && { regionSigungu: filter.regionSigungu }),
+});
 
 type DesignerRegionFields = {
   regionSido: string | null;
@@ -37,26 +45,39 @@ const findDesignerList = async (
 ) => {
   const take = limit + 1;
   const decoded = cursor ? decodeCursor(cursor) : null;
+  const where = buildDesignerListWhere(filter);
 
-  const designers = await prisma.designer.findMany({
-    take,
-    ...(decoded && { cursor: { id: BigInt(decoded.id) }, skip: 1 }),
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    where: {
-      deletedAt: null,
-      ...(filter.regionSido && { regionSido: filter.regionSido }),
-      ...(filter.regionSigungu && { regionSigungu: filter.regionSigungu }),
-    },
-  });
+  const [designers, totalCount] = await Promise.all([
+    prisma.designer.findMany({
+      take,
+      ...(decoded && { cursor: { id: BigInt(decoded.id) }, skip: 1 }),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      where,
+      include: {
+        services: {
+          where: { deletedAt: null },
+          select: { price: true },
+          orderBy: { price: 'asc' },
+          take: 1,
+        },
+      },
+    }),
+    prisma.designer.count({ where }),
+  ]);
 
   const hasNext = designers.length > limit;
-  const data = hasNext ? designers.slice(0, limit) : designers;
-  const last = data[data.length - 1];
+  const page = hasNext ? designers.slice(0, limit) : designers;
+  const last = page[page.length - 1];
   const nextCursor = hasNext
     ? encodeCursor({ id: String(last.id), createdAt: last.createdAt.toISOString() })
     : null;
 
-  return { data, nextCursor };
+  const data = page.map(({ services, ...designer }) => ({
+    ...designer,
+    minPrice: services[0]?.price ?? null,
+  }));
+
+  return { data, nextCursor, totalCount };
 };
 
 const findDesignerById = async (id: number) =>

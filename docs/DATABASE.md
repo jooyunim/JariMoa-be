@@ -231,6 +231,7 @@ NotificationStatus:     READ | UNREAD
 | --- | --- |
 | 사업자 | `Role.DESIGNER` + Designer |
 | 근무지 표시 | `workplaceName`, `regionSido`/`regionSigungu`, `address` |
+| 목록 탐색 | `GET /designers`: `q`(닉네임), 지역 필터, `totalCount`, 항목 `minPrice`(시술 최저가) |
 | 영업/휴무 | WeeklySchedule, ScheduleException, CalendarBlock |
 | 예약 | Reservation (구간 + status) + Slot[] (30분·version) |
 | 리뷰 | Review 1:1 Reservation |

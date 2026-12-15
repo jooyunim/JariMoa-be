@@ -40,11 +40,12 @@ const requireActor = (req: Request): { userId: string; role: Role } => {
 
 const getDesignerList = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { limit, cursor, regionSido, regionSigungu } = parseWithZod(
+    const { limit, cursor, q, regionSido, regionSigungu } = parseWithZod(
       designerListQuerySchema,
       req.query,
     );
-    const { data, nextCursor } = await getDesignerListService(limit, cursor, {
+    const { data, nextCursor, totalCount } = await getDesignerListService(limit, cursor, {
+      q,
       regionSido,
       regionSigungu,
     });
@@ -54,6 +55,7 @@ const getDesignerList = async (req: Request, res: Response, next: NextFunction) 
       message: '디자이너 목록을 불러왔습니다.',
       data,
       nextCursor,
+      totalCount,
     });
   } catch (error) {
     next(error);
