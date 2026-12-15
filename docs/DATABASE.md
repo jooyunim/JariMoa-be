@@ -44,7 +44,7 @@ User (CLIENT | DESIGNER | ADMIN)
 | email | String | unique | |
 | password | String | | |
 | name | String | | |
-| nickname | String? | | 중복 허용(스키마 제약 없음) |
+| nickname | String | | 필수. 중복 허용(스키마 제약 없음). CLIENT/DESIGNER 가입 필수. ADMIN은 수락/시드 시 `name`으로 채움 |
 | phoneNumber | String? | unique, nullable | CLIENT/DESIGNER 필수(앱). ADMIN은 null |
 | description | String? | | |
 | role | Role | | `CLIENT` \| `DESIGNER` \| `ADMIN` |

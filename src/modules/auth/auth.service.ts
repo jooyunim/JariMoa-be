@@ -61,7 +61,7 @@ type SignupInput = {
   email: string;
   password: string;
   name: string;
-  nickname?: string;
+  nickname: string;
   phoneNumber: string;
 };
 

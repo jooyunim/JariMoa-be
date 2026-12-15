@@ -252,7 +252,7 @@ Slot 동기화·스케줄↔예약: [OD-11](#od-11-예약-동시성-제어-slot-
 | 매 요청 | JWT 검증 후 DB에서 `deletedAt`/`suspendedAt` **재확인** |
 | 현재 사용자 | `GET /auth/me` only |
 | DESIGNER 가입 직후 | 프로필 없이 로그인 허용. `Designer.nickname`은 `POST /designers`에서 |
-| User.nickname | CLIENT 가입 시 선택(스키마 optional). DESIGNER 가입 시 optional |
+| User.nickname | **필수** (CLIENT/DESIGNER 가입). ADMIN은 초대 수락·시드 시 `name`으로 채움. 리뷰 공개 표시용 |
 
 ### Auth 에러 code
 

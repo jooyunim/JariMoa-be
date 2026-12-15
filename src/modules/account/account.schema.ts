@@ -18,9 +18,7 @@ const phoneSchema = z
 const updateMeBodySchema = z
   .object({
     name: z.string().min(1, { error: '이름을 입력해 주세요.' }).optional(),
-    nickname: z
-      .union([z.string().min(1, { error: '닉네임을 입력해 주세요.' }), z.null()])
-      .optional(),
+    nickname: z.string().min(1, { error: '닉네임을 입력해 주세요.' }).optional(),
     description: z.union([z.string(), z.null()]).optional(),
     phoneNumber: phoneSchema.optional(),
   })
