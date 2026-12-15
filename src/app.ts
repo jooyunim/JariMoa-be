@@ -3,6 +3,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 
+import accountRouter from './modules/account/account.router';
 import authRouter from './modules/auth/auth.router';
 import designerRouter from './modules/designer/designer.router';
 import notificationRouter, {
@@ -35,6 +36,7 @@ app.use(express.json());
 app.use(cookieParser());
 
 app.use('/auth', authRouter);
+app.use('/account', accountRouter);
 app.use('/designers', designerRouter);
 app.use('/services', serviceRouter);
 app.use('/reservations', reservationRouter);

@@ -72,6 +72,7 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | `INVALID_CREDENTIALS` | 401 | 이메일/비밀번호 불일치 (구분 노출 없음) |
 | `ACCOUNT_DELETED` | 401 | 탈퇴 계정 |
 | `ACCOUNT_SUSPENDED` | 401 | 정지 계정 |
+| `ACCOUNT_WITHDRAWN` | 200 | 회원 탈퇴 완료 |
 | `EMAIL_ALREADY_EXISTS` | 409 | 이메일 중복 |
 | `PHONE_ALREADY_EXISTS` | 409 | 휴대전화 중복 |
 | `INVITE_INVALID` | 400 | 초대 토큰 무효·이미 사용 |
