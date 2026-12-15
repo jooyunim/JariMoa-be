@@ -1,4 +1,10 @@
-import type { CalendarBlock, Designer, ScheduleException, WeeklySchedule } from '@prisma/client';
+import type {
+  CalendarBlock,
+  Designer,
+  Role,
+  ScheduleException,
+  WeeklySchedule,
+} from '@prisma/client';
 import { AppError } from '../../lib/error';
 import {
   findDesignerList,
@@ -16,6 +22,11 @@ import type {
   PutScheduleExceptionsBody,
   PutWeeklySchedulesBody,
 } from './designer.schema';
+
+type Actor = {
+  userId: string;
+  role: Role;
+};
 
 type PublicDesigner = Omit<Designer, 'id'> & { id: string };
 
@@ -85,27 +96,33 @@ const assertDesignerOwnedByUser = async (designerId: number, userId: string) => 
   return designer;
 };
 
+const assertDesignerWritableByActor = async (designerId: number, actor: Actor) => {
+  const designer = await findDesignerById(designerId);
+  if (!designer || designer.deletedAt) {
+    throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
+  }
+  if (actor.role === 'ADMIN') {
+    return designer;
+  }
+  if (designer.userId !== actor.userId) {
+    throw new AppError('권한이 없습니다.', 403, 'FORBIDDEN');
+  }
+  return designer;
+};
+
 const createDesignerService = async (userId: string, nickname: string) => {
   const designer = await createDesigner(userId, nickname);
   return toPublicDesigner(designer);
 };
 
-const updateDesignerService = async (id: number, nickname: string) => {
-  const designer = await findDesignerById(id);
-  if (!designer || designer.deletedAt) {
-    throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
-  }
-
+const updateDesignerService = async (id: number, actor: Actor, nickname: string) => {
+  await assertDesignerWritableByActor(id, actor);
   const updated = await updateDesigner(id, nickname);
   return toPublicDesigner(updated);
 };
 
-const deleteDesignerService = async (id: number) => {
-  const designer = await findDesignerById(id);
-  if (!designer || designer.deletedAt) {
-    throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
-  }
-
+const deleteDesignerService = async (id: number, actor: Actor) => {
+  await assertDesignerWritableByActor(id, actor);
   const deleted = await deleteDesigner(id);
   return toPublicDesigner(deleted);
 };

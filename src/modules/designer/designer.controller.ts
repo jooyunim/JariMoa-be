@@ -1,3 +1,4 @@
+import type { Role } from '@prisma/client';
 import { NextFunction, Request, Response } from 'express';
 import { AppError } from '../../lib/error';
 import {
@@ -28,6 +29,13 @@ const requireUserId = (req: Request): string => {
     throw new AppError('로그인이 필요합니다.', 401, 'UNAUTHORIZED');
   }
   return req.user.id;
+};
+
+const requireActor = (req: Request): { userId: string; role: Role } => {
+  if (!req.user) {
+    throw new AppError('로그인이 필요합니다.', 401, 'UNAUTHORIZED');
+  }
+  return { userId: req.user.id, role: req.user.role };
 };
 
 const getDesignerList = async (req: Request, res: Response, next: NextFunction) => {
@@ -79,9 +87,10 @@ const createDesigner = async (req: Request, res: Response, next: NextFunction) =
 
 const updateDesigner = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const actor = requireActor(req);
     const { id } = parseWithZod(designerIdParamSchema, req.params);
     const { nickname } = parseWithZod(updateDesignerBodySchema, req.body);
-    const data = await updateDesignerService(id, nickname);
+    const data = await updateDesignerService(id, actor, nickname);
     res.status(200).json({
       success: true,
       code: 'DESIGNER_UPDATED',
@@ -95,8 +104,9 @@ const updateDesigner = async (req: Request, res: Response, next: NextFunction) =
 
 const deleteDesigner = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const actor = requireActor(req);
     const { id } = parseWithZod(designerIdParamSchema, req.params);
-    const data = await deleteDesignerService(id);
+    const data = await deleteDesignerService(id, actor);
     res.status(200).json({
       success: true,
       code: 'DESIGNER_DELETED',

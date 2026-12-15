@@ -51,9 +51,9 @@
 | --- | --- |
 | 승인 후 고객 취소 = 시작 24h 전까지만 | **디자이너별** `CancelPolicy` (ALWAYS / BEFORE_DAYS / NO_REFUND / MANUAL) |
 
-**문서 확정:** CancelPolicy. 스키마에는 아직 없음 → Designer에 필드 추가 필요.
+**문서 확정:** CancelPolicy. Designer에 `cancelPolicy` / `cancelBeforeDays` / `cancelNotice` 반영됨. 환불·MANUAL resolve는 later.
 
-상태: **확정 (CancelPolicy, 디자이너 단위)**
+상태: **확정 (CancelPolicy, 디자이너 단위) — 스키마 반영**
 
 ---
 
@@ -269,3 +269,15 @@ Slot 동기화·스케줄↔예약: [OD-11](#od-11-예약-동시성-제어-slot-
 정지 시 진행 중 예약 처리는 [OD-1](#od-1-admin-정지-시-진행-중-예약) (auth와 분리, 미결).
 
 상태: **확정**
+
+---
+
+## OD-13. 채팅·문의 (later)
+
+| 구분 | 확정 |
+| --- | --- |
+| CLIENT ↔ DESIGNER | **실시간 채팅** (later). 예약·시술 관련 상호 소통 |
+| Admin 문의 | **비실시간** 문의 플로우 (later). 문의 등록 → admin 답변 → 앱 내 알림. 실시간 채팅창 아님 |
+| v1 | 채팅·문의 **미구현** (out of scope) |
+
+상태: **확정 (later 범위만)**. 스키마·API·채널(WebSocket 등)은 도입 시 결정.

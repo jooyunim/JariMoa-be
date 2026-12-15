@@ -61,12 +61,18 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | `DESIGNER_CREATED` | 201 | 디자이너 등록 |
 | `DESIGNER_UPDATED` | 200 | 디자이너 수정 |
 | `DESIGNER_DELETED` | 200 | 디자이너 삭제 |
+| `SERVICE_LIST_OK` | 200 | 시술 목록 |
+| `SERVICE_CREATED` | 201 | 시술 등록 |
+| `SERVICE_UPDATED` | 200 | 시술 수정 |
+| `SERVICE_DELETED` | 200 | 시술 soft delete |
+| `SERVICE_NOT_FOUND` | 404 | 시술 없음·삭제 |
 | `VALIDATION_FAILED` | 400 | Zod 등 입력 검증 실패 |
 | `UNAUTHORIZED` | 401 | 미인증 |
 | `FORBIDDEN` | 403 | 권한 없음 |
 | `INVALID_CREDENTIALS` | 401 | 이메일/비밀번호 불일치 (구분 노출 없음) |
 | `ACCOUNT_DELETED` | 401 | 탈퇴 계정 |
 | `ACCOUNT_SUSPENDED` | 401 | 정지 계정 |
+| `ACCOUNT_WITHDRAWN` | 200 | 회원 탈퇴 완료 |
 | `EMAIL_ALREADY_EXISTS` | 409 | 이메일 중복 |
 | `PHONE_ALREADY_EXISTS` | 409 | 휴대전화 중복 |
 | `INVITE_INVALID` | 400 | 초대 토큰 무효·이미 사용 |
@@ -79,6 +85,12 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | `ADMIN_INVITE_CREATED` | 201 | admin 초대 발송 |
 | `ADMIN_INVITE_ACCEPTED` | 201 | 초대로 admin 가입 |
 | `DESIGNER_NOT_FOUND` | 404 | 디자이너 없음/삭제됨 |
+| `NOTIFICATION_LIST_OK` | 200 | 내 알림 목록 |
+| `NOTIFICATION_READ_OK` | 200 | 알림 읽음 |
+| `NOTIFICATION_READ_ALL_OK` | 200 | 전체 읽음 |
+| `NOTIFICATION_BROADCAST_OK` | 201 | GENERAL 공지 발송 |
+| `NOTIFICATION_NOT_FOUND` | 404 | 알림 없음(또는 내 수신 아님) |
+| `NOTIFICATION_AUDIENCE_EMPTY` | 400 | 공지 대상 사용자 없음 |
 | `INTERNAL_ERROR` | 500 | 처리되지 않은 서버 오류 |
 
 필드별 validation `errors[]` 형태는 later.
@@ -108,7 +120,7 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | Method | Path | 설명 | 권한 |
 | --- | --- | --- | --- |
 | GET | `/designers` | 리스트 (정렬, 페이지네이션) | Public |
-| GET | `/designers/:id` | 상세 (CancelPolicy·안내 문구 포함 예정) | Public |
+| GET | `/designers/:id` | 상세 (CancelPolicy·안내 문구 응답 노출은 예정) | Public |
 | POST | `/designers` | 프로필 등록 (본인 User ↔ Designer) | DESIGNER |
 | PATCH | `/designers/:id` | 수정 (CancelPolicy 등) | DESIGNER(본인), ADMIN |
 | DELETE | `/designers/:id` | soft delete | DESIGNER(본인), ADMIN |
@@ -139,7 +151,8 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | Method | Path | 설명 | 권한 |
 | --- | --- | --- | --- |
 | POST | `/reservations` | 예약 생성 → **RESERVED** (자동 확정). 결제 도입 후 PENDING 가능 | CLIENT |
-| POST | `/reservations/:id/cancel` | 고객 취소 (CancelPolicy). `MANUAL`이면 취소 요청 | CLIENT(본인) |
+| PATCH | `/reservations/:id` | 스케줄 수정(재점유). body: `startAt`. `endAt`은 시술 duration으로 산출. `RESERVED`만 | CLIENT(본인) |
+| POST | `/reservations/:id/cancel` | 고객 취소. CancelPolicy 스키마·검증은 later(현재 RESERVED면 즉시 취소) | CLIENT(본인) |
 | POST | `/reservations/:id/designer-cancel` | 디자이너 취소 (정책 무관) | DESIGNER |
 | POST | `/reservations/:id/cancel-requests/:requestId/resolve` | `MANUAL` 요청 처리·환불 선택 (later/스키마 시) | DESIGNER |
 | PATCH | `/reservations/:id/status` | COMPLETED / NO_SHOW | DESIGNER |
@@ -150,13 +163,13 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 
 **폐기:** `POST .../approve`, `POST .../reject` (승인형 확정 없음 → [OD-3](./OPEN-DECISIONS.md)).
 
-서버 검증: 30분 단위, 시작 30분 전, 예약 가능 범위(D+0~D+55), 영업시간, Slot 점유, CancelPolicy. ([ARCHITECTURE.md](./ARCHITECTURE.md) §6·§6.7)
+서버 검증: 30분 단위, 시작 30분 전, 예약 가능 범위(D+0~D+55), 영업시간, Slot 점유. CancelPolicy는 later. ([ARCHITECTURE.md](./ARCHITECTURE.md) §6·§6.7)
 
-#### `POST /reservations` 실패 code (초안)
+#### `POST /reservations` 실패 code
 
-미구현. FE 분기·구현 시 이 표를 따른다.  
 검증 규칙 SSOT: [ARCHITECTURE.md](./ARCHITECTURE.md) §6.  
-Zod/형식은 `VALIDATION_FAILED`. **과거·30분 마감은** `RESERVATION_TOO_LATE`로 **분리**.
+Zod/형식은 `VALIDATION_FAILED`. **과거·30분 마감은** `RESERVATION_TOO_LATE`로 **분리**.  
+CancelPolicy 검증은 later.
 
 | code | HTTP | 설명 |
 | --- | --- | --- |
@@ -189,9 +202,15 @@ Zod/형식은 `VALIDATION_FAILED`. **과거·30분 마감은** `RESERVATION_TOO_
 | Method | Path | 설명 | 권한 |
 | --- | --- | --- | --- |
 | GET | `/notifications` | 내 알림 | AUTH |
-| PATCH | `/notifications/:id/read` | 읽음 | AUTH |
+| PATCH | `/notifications/:id/read` | 읽음 (`:id` = notification id) | AUTH |
 | POST | `/notifications/read-all` | 전체 읽음 | AUTH |
 | POST | `/admin/notifications/broadcast` | GENERAL 공지 | ADMIN |
+
+- `GET /notifications` query: `limit`(필수, 1–100), `cursor`(optional), `status=READ\|UNREAD`(optional).  
+  응답: `data[]`, `nextCursor`, `unreadCount`.  
+  item: `id`, `recipientId`, `notificationType`, `content`, `reservationId`, `status`, `createdAt`.
+- `POST /admin/notifications/broadcast` body: `{ content, audience: CLIENT\|DESIGNER\|ALL }`.  
+  탈퇴(`deletedAt`) 제외. 수신자는 청크 `createMany`(동기, 큐 later).
 
 ---
 
@@ -209,7 +228,7 @@ Zod/형식은 `VALIDATION_FAILED`. **과거·30분 마감은** `RESERVATION_TOO_
 
 | 항목 | 비고 |
 | --- | --- |
-| Designer CancelPolicy 필드 | **제품 확정** — 스키마 추가 필요 [OD-4](./OPEN-DECISIONS.md) |
+| Designer CancelPolicy 필드 | **스키마 반영** (`cancelPolicy` / `cancelBeforeDays` / `cancelNotice`). GET/PATCH·고객 취소 검증·환불·MANUAL resolve는 later [OD-4](./OPEN-DECISIONS.md) |
 | Slot + version | **확정** — [OD-11](./OPEN-DECISIONS.md). 스키마 반영 |
 | Payment / HELD 플로우 | later |
 | Store / OWNER | 제품 비범위 — 도입 안 함 ([OD-2](./OPEN-DECISIONS.md)) |

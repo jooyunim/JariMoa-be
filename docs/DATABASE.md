@@ -89,10 +89,13 @@ User (CLIENT | DESIGNER | ADMIN)
 | workplaceName | String? | | 근무지/가게명 |
 | address | String? | | |
 | status | DesignerStatus | default ACTIVE | `ACTIVE` \| `INACTIVE` |
+| cancelPolicy | CancelPolicy | default ALWAYS | `ALWAYS` \| `BEFORE_DAYS` \| `NO_REFUND` \| `MANUAL` — [REQUIREMENTS.md](./REQUIREMENTS.md) §8, [OD-4](./OPEN-DECISIONS.md) |
+| cancelBeforeDays | Int? | | `BEFORE_DAYS`일 때 시작 N일 전 기준. 그 외 null |
+| cancelNotice | String? | | 취소 안내 문구 (특히 `MANUAL`) |
 | createdAt / updatedAt | Timestamptz | | |
 | deletedAt | Timestamptz? | | |
 
-**갭:** `cancelPolicy` / `cancelBeforeDays` / 취소 안내 문구 등 — [REQUIREMENTS.md](./REQUIREMENTS.md) §8, [OD-4](./OPEN-DECISIONS.md).
+환불 금액·`MANUAL` 취소 요청 resolve 스키마는 **later** (결제 도입 시).
 
 ### Service
 
@@ -156,7 +159,7 @@ User (CLIENT | DESIGNER | ADMIN)
 | deletedAt | soft delete |
 | slots | 점유한 Slot[] |
 
-**없음:** storeId, Payment, cancelPolicy(Designer에도 미반영)
+**없음:** storeId, Payment (CancelPolicy는 Designer에 반영)
 
 ### ReservationStatusHistory
 
@@ -170,6 +173,10 @@ User (CLIENT | DESIGNER | ADMIN)
 
 `reservationId` **unique** (예약당 1개). rating, content, soft delete.
 
+### JobWatermark
+
+배치 잡 처리 구간 워터마크. `jobName` PK, `watermark`는 처리 완료한 조회 구간의 exclusive end(UTC). 예: 예약 리마인더는 `startAt` 커버 상한.
+
 ---
 
 ## 3. Enum
@@ -182,7 +189,7 @@ CalendarBlockType:      EXTERNAL_BOOKING | TIME_OFF | ETC
 SlotStatus:             AVAILABLE | HELD | RESERVED | BLOCKED
 ReservationStatus:      PENDING | RESERVED | REJECTED | COMPLETED | NO_SHOW | CANCELED
 NotificationType:       GENERAL | RESERVATION_REQUESTED | RESERVED | REJECTED
-                        | CANCELED | REMINDER | REVIEW_REQUEST | REVIEW_CREATED
+                        | UPDATED | CANCELED | REMINDER | REVIEW_REQUEST | REVIEW_CREATED
 NotificationStatus:     READ | UNREAD
 ```
 
@@ -235,9 +242,8 @@ NotificationStatus:     READ | UNREAD
 
 | 요구 | 현재 |
 | --- | --- |
-| Designer `CancelPolicy` (+ beforeDays, 안내 문구) | 없음 |
+| Designer `CancelPolicy` (+ beforeDays, 안내 문구) | **반영됨** (`cancelPolicy` / `cancelBeforeDays` / `cancelNotice`). 환불·MANUAL resolve는 later |
 | Payment / 예약금 | `priceSnapshot`만. Slot에 `HELD`/`heldUntil` 스키마만 준비, 결제 로직 later |
-| NotificationType `UPDATED` | 없음 |
 | `REJECTED` 제거 | enum에 잔존 (미사용 예정) |
 
 **제품 비범위:** Role `OWNER`, Store 다중 ([OD-2](./OPEN-DECISIONS.md)). later 전환 계획 없음.
