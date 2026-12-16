@@ -161,4 +161,21 @@ describe('PATCH /designers/:id', () => {
     });
     updateSpy.mockRestore();
   });
+
+  it('이전 상한으로 저장된 범위 밖 기한(30일)을 이어 쓰려 하면 400 (OD-14)', async () => {
+    const { user, designer } = await createDesigner({
+      cancelPolicy: 'ALWAYS',
+      cancelBeforeDays: 30,
+    });
+
+    const res = await createTestClient()
+      .patch(`/designers/${designer.id.toString()}`)
+      .set('Cookie', authCookie(user))
+      .send({ cancelPolicy: 'BEFORE_DAYS' });
+
+    expect(res.status).toBe(400);
+    expect(parseFailure(res).code).toBe('VALIDATION_FAILED');
+    const saved = await prisma.designer.findUniqueOrThrow({ where: { id: designer.id } });
+    expect(saved).toMatchObject({ cancelPolicy: 'ALWAYS', cancelBeforeDays: 30 });
+  });
 });

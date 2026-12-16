@@ -278,6 +278,7 @@ type ScheduleExceptionsQuery = z.infer<typeof scheduleExceptionsQuerySchema>;
 type CreateCalendarBlockBody = z.infer<typeof createCalendarBlockBodySchema>;
 
 export {
+  CANCEL_BEFORE_DAYS_MAX,
   designerIdSchema,
   designerListQuerySchema,
   designerIdParamSchema,

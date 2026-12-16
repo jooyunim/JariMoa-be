@@ -27,6 +27,7 @@ import {
   createCalendarBlock,
   deleteCalendarBlock,
 } from './designer.repository';
+import { CANCEL_BEFORE_DAYS_MAX } from './designer.schema';
 import type {
   CreateCalendarBlockBody,
   PutScheduleExceptionsBody,
@@ -256,6 +257,14 @@ const updateDesignerService = async (id: number, actor: Actor, body: UpdateDesig
       if (days == null) {
         throw new AppError(
           'BEFORE_DAYS는 cancelBeforeDays가 필요합니다.',
+          400,
+          'VALIDATION_FAILED',
+        );
+      }
+      // body 값은 스키마가 검사한다. 저장된 값을 이어 쓸 때도 범위(OD-14)를 다시 확인한다.
+      if (days < 1 || days > CANCEL_BEFORE_DAYS_MAX) {
+        throw new AppError(
+          `cancelBeforeDays는 1~${String(CANCEL_BEFORE_DAYS_MAX)}일이어야 합니다. 기한을 다시 선택해 주세요.`,
           400,
           'VALIDATION_FAILED',
         );
