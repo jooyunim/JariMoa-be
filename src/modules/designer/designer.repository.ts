@@ -117,16 +117,19 @@ const createDesigner = async (userId: string, nickname: string, region?: Designe
   });
 };
 
-const updateDesigner = async (id: number, nickname: string, region?: DesignerRegionFields) =>
+type UpdateDesignerData = {
+  nickname?: string;
+  regionSido?: string | null;
+  regionSigungu?: string | null;
+  cancelPolicy?: 'ALWAYS' | 'BEFORE_DAYS' | 'NO_REFUND' | 'MANUAL';
+  cancelBeforeDays?: number | null;
+  cancelNotice?: string | null;
+};
+
+const updateDesigner = async (id: number, data: UpdateDesignerData) =>
   prisma.designer.update({
     where: { id: BigInt(id) },
-    data: {
-      nickname,
-      ...(region && {
-        regionSido: region.regionSido,
-        regionSigungu: region.regionSigungu,
-      }),
-    },
+    data,
   });
 
 const deleteDesigner = async (id: number) =>

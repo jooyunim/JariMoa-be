@@ -31,6 +31,7 @@ import type {
   CreateCalendarBlockBody,
   PutScheduleExceptionsBody,
   PutWeeklySchedulesBody,
+  UpdateDesignerBody,
   ScheduleExceptionsQuery,
 } from './designer.schema';
 
@@ -208,14 +209,63 @@ const createDesignerService = async (
   return toPublicDesigner(designer);
 };
 
-const updateDesignerService = async (
-  id: number,
-  actor: Actor,
-  nickname: string,
-  region?: DesignerRegionFields,
-) => {
-  await assertDesignerWritableByActor(id, actor);
-  const updated = await updateDesigner(id, nickname, region);
+const updateDesignerService = async (id: number, actor: Actor, body: UpdateDesignerBody) => {
+  const current = await assertDesignerWritableByActor(id, actor);
+
+  const data: {
+    nickname?: string;
+    regionSido?: string | null;
+    regionSigungu?: string | null;
+    cancelPolicy?: UpdateDesignerBody['cancelPolicy'];
+    cancelBeforeDays?: number | null;
+    cancelNotice?: string | null;
+  } = {};
+
+  if (body.nickname !== undefined) {
+    data.nickname = body.nickname;
+  }
+
+  // 지역은 쌍으로만 온다(스키마 검증). 둘 다 null이면 지역 해제.
+  if (body.regionSido !== undefined && body.regionSigungu !== undefined) {
+    data.regionSido = body.regionSido;
+    data.regionSigungu = body.regionSigungu;
+  }
+
+  // 정책·기한을 건드리는 요청만 둘을 **항상 쌍으로** 쓴다. 동시에 다른 PATCH가 들어와도
+  // (마지막 쓰기가 이기더라도) `BEFORE_DAYS` + `null` 같은 깨진 조합이 저장되지 않는다.
+  // `cancelNotice`만 보내는 요청은 정책·기한을 다시 쓰지 않는다.
+  if (body.cancelPolicy !== undefined || body.cancelBeforeDays !== undefined) {
+    const nextPolicy = body.cancelPolicy ?? current.cancelPolicy;
+    data.cancelPolicy = nextPolicy;
+
+    if (nextPolicy === 'BEFORE_DAYS') {
+      const days =
+        body.cancelBeforeDays !== undefined ? body.cancelBeforeDays : current.cancelBeforeDays;
+      if (days == null) {
+        throw new AppError(
+          'BEFORE_DAYS는 cancelBeforeDays가 필요합니다.',
+          400,
+          'VALIDATION_FAILED',
+        );
+      }
+      data.cancelBeforeDays = days;
+    } else {
+      if (body.cancelBeforeDays != null) {
+        throw new AppError(
+          'cancelBeforeDays는 BEFORE_DAYS에서만 사용할 수 있습니다.',
+          400,
+          'VALIDATION_FAILED',
+        );
+      }
+      data.cancelBeforeDays = null;
+    }
+  }
+
+  if (body.cancelNotice !== undefined) {
+    data.cancelNotice = body.cancelNotice;
+  }
+
+  const updated = await updateDesigner(id, data);
   return toPublicDesigner(updated);
 };
 

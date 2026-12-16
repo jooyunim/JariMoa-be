@@ -122,9 +122,9 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | Method | Path | 설명 | 권한 |
 | --- | --- | --- | --- |
 | GET | `/designers` | 리스트 (cursor 페이지네이션, 닉네임 검색·지역 필터, `totalCount`/`minPrice`) | Public |
-| GET | `/designers/:id` | 상세 (CancelPolicy·안내 문구 응답 노출은 예정) | Public |
+| GET | `/designers/:id` | 상세 (`cancelPolicy` / `cancelBeforeDays` / `cancelNotice` 포함) | Public |
 | POST | `/designers` | 프로필 등록 (본인 User ↔ Designer, 지역 optional) | DESIGNER |
-| PATCH | `/designers/:id` | 수정 (닉네임·지역 등. CancelPolicy는 later) | DESIGNER(본인), ADMIN |
+| PATCH | `/designers/:id` | 부분 수정 (닉네임·지역·CancelPolicy) | DESIGNER(본인), ADMIN |
 
 #### `GET /designers` query
 
@@ -141,13 +141,38 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 envelope에 `data` / `nextCursor` / `totalCount` (필터 적용 전체 건수).  
 `data[]` 항목은 Designer 공개 필드 + `minPrice` (`Service.price` 중 soft-delete 제외 최저가. 시술 없으면 `null`).
 
-#### `POST` / `PATCH /designers` body (지역)
+#### `GET /designers/:id` 응답 (취소 정책)
+
+Designer 공개 필드에 포함.
+
+| 필드 | 설명 |
+| --- | --- |
+| `cancelPolicy` | `ALWAYS` \| `BEFORE_DAYS` \| `NO_REFUND` \| `MANUAL` |
+| `cancelBeforeDays` | `BEFORE_DAYS`일 때 N. 그 외 `null` |
+| `cancelNotice` | 안내 문구. 없으면 `null` |
+
+#### `POST /designers` body
 
 | 필드 | 필수 | 설명 |
 | --- | --- | --- |
 | `nickname` | O | |
-| `regionSido` | | 시/도. `regionSigungu`와 **함께** 보내거나, 둘 다 `null`(지역 해제, PATCH) |
+| `regionSido` | | 시/도. `regionSigungu`와 **함께** |
 | `regionSigungu` | | 시/군/구 |
+
+#### `PATCH /designers/:id` body
+
+부분 수정. 아래 중 하나 이상.
+
+| 필드 | 필수 | 설명 |
+| --- | --- | --- |
+| `nickname` | | 닉네임 |
+| `regionSido` | | 시/도. `regionSigungu`와 **함께** 보내거나, 둘 다 `null`(지역 해제) |
+| `regionSigungu` | | 시/군/구 |
+| `cancelPolicy` | | 취소 정책 |
+| `cancelBeforeDays` | | 1~365 정수. `BEFORE_DAYS`로 바꿀 때 필수(현재 값이 없을 때). 다른 정책이면 `null`로 저장 |
+| `cancelNotice` | | 안내 문구. `null`이면 삭제 |
+
+`cancelPolicy`·`cancelBeforeDays`는 둘 중 하나라도 보내면 함께 저장된다(정책·기한 조합이 항상 일관). `cancelNotice`만 보내면 정책·기한은 바뀌지 않는다.
 
 지역 표기는 공식 행정구역명. 카카오맵 연동 없음(FE 셀렉트 → BE 저장). 허용 값: `be/src/lib/regions.ts`.
 | DELETE | `/designers/:id` | soft delete | DESIGNER(본인), ADMIN |
@@ -266,7 +291,7 @@ CancelPolicy 검증은 later.
 
 | 항목 | 비고 |
 | --- | --- |
-| Designer CancelPolicy 필드 | **스키마 반영** (`cancelPolicy` / `cancelBeforeDays` / `cancelNotice`). GET/PATCH·고객 취소 검증·환불·MANUAL resolve는 later [OD-4](./OPEN-DECISIONS.md) |
+| Designer CancelPolicy 필드 | **스키마 반영** (`cancelPolicy` / `cancelBeforeDays` / `cancelNotice`). GET/PATCH 구현. 고객 취소 검증·환불·MANUAL resolve는 later [OD-4](./OPEN-DECISIONS.md) |
 | Slot + version | **확정** — [OD-11](./OPEN-DECISIONS.md). 스키마 반영 |
 | Payment / HELD 플로우 | later |
 | Store / OWNER | 제품 비범위 — 도입 안 함 ([OD-2](./OPEN-DECISIONS.md)) |

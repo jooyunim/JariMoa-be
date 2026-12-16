@@ -61,49 +61,105 @@ const designerCursorSchema = z.object({
 
 const regionValueSchema = z.string().min(1, { error: '지역 값이 비어 있습니다.' });
 
+type RegionPairInput = {
+  regionSido?: string | null;
+  regionSigungu?: string | null;
+};
+
+/** regionSido·regionSigungu는 함께 보내거나 둘 다 생략. 둘 다 null이면 지역 해제. 값이 있으면 allowlist 검증. */
+const addRegionPairIssues = (body: RegionPairInput, ctx: z.RefinementCtx): void => {
+  const hasSido = body.regionSido !== undefined;
+  const hasSigungu = body.regionSigungu !== undefined;
+  if (hasSido !== hasSigungu) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'regionSido와 regionSigungu는 함께 보내야 합니다.',
+    });
+    return;
+  }
+  if (!hasSido) {
+    return;
+  }
+  if (body.regionSido === null && body.regionSigungu === null) {
+    return;
+  }
+  const sido = body.regionSido;
+  const sigungu = body.regionSigungu;
+  if (sido === null || sigungu === null || sido === undefined || sigungu === undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'regionSido와 regionSigungu는 함께 보내야 합니다.',
+    });
+    return;
+  }
+  if (!isValidRegionPair(sido, sigungu)) {
+    ctx.addIssue({
+      code: 'custom',
+      message: '유효하지 않은 지역입니다.',
+    });
+  }
+};
+
+const regionPairFields = {
+  regionSido: z.union([regionValueSchema, z.null()]).optional(),
+  regionSigungu: z.union([regionValueSchema, z.null()]).optional(),
+};
+
 const designerProfileBodySchema = z
   .object({
     nickname: z
       .string({ error: 'nickname이 필요합니다.' })
       .min(1, { error: 'nickname이 필요합니다.' }),
-    regionSido: z.union([regionValueSchema, z.null()]).optional(),
-    regionSigungu: z.union([regionValueSchema, z.null()]).optional(),
+    ...regionPairFields,
   })
-  .superRefine((body, ctx) => {
-    const hasSido = body.regionSido !== undefined;
-    const hasSigungu = body.regionSigungu !== undefined;
-    if (hasSido !== hasSigungu) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'regionSido와 regionSigungu는 함께 보내야 합니다.',
-      });
-      return;
-    }
-    if (!hasSido) {
-      return;
-    }
-    if (body.regionSido === null && body.regionSigungu === null) {
-      return;
-    }
-    const sido = body.regionSido;
-    const sigungu = body.regionSigungu;
-    if (sido === null || sigungu === null || sido === undefined || sigungu === undefined) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'regionSido와 regionSigungu는 함께 보내야 합니다.',
-      });
-      return;
-    }
-    if (!isValidRegionPair(sido, sigungu)) {
-      ctx.addIssue({
-        code: 'custom',
-        message: '유효하지 않은 지역입니다.',
-      });
-    }
-  });
+  .superRefine(addRegionPairIssues);
 
 const createDesignerBodySchema = designerProfileBodySchema;
-const updateDesignerBodySchema = designerProfileBodySchema;
+
+const CANCEL_BEFORE_DAYS_MAX = 365;
+
+const cancelPolicySchema = z.enum(['ALWAYS', 'BEFORE_DAYS', 'NO_REFUND', 'MANUAL'], {
+  error: 'cancelPolicy가 올바르지 않습니다.',
+});
+
+const updateDesignerBodySchema = z
+  .object({
+    nickname: z.string().min(1, { error: 'nickname이 필요합니다.' }).optional(),
+    ...regionPairFields,
+    cancelPolicy: cancelPolicySchema.optional(),
+    cancelBeforeDays: z
+      .number()
+      .int({ error: 'cancelBeforeDays는 정수여야 합니다.' })
+      .positive({ error: 'cancelBeforeDays는 1 이상이어야 합니다.' })
+      // 입력 안전 상한(Int4 범위 초과로 인한 500 방지). 비즈니스 상한은 미정, FE 셀렉트는 1~14일.
+      .max(CANCEL_BEFORE_DAYS_MAX, {
+        error: `cancelBeforeDays는 ${String(CANCEL_BEFORE_DAYS_MAX)} 이하여야 합니다.`,
+      })
+      .nullable()
+      .optional(),
+    cancelNotice: z
+      .string()
+      .max(500, { error: 'cancelNotice는 500자 이하여야 합니다.' })
+      .nullable()
+      .optional(),
+  })
+  .superRefine((body, ctx) => {
+    if (
+      body.nickname === undefined &&
+      body.regionSido === undefined &&
+      body.regionSigungu === undefined &&
+      body.cancelPolicy === undefined &&
+      body.cancelBeforeDays === undefined &&
+      body.cancelNotice === undefined
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message: '수정할 필드가 없습니다.',
+      });
+      return;
+    }
+    addRegionPairIssues(body, ctx);
+  });
 
 const timeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/, {
   error: '시각은 HH:mm 형식이어야 합니다.',
@@ -215,6 +271,7 @@ type CalendarBlockIdParam = z.infer<typeof calendarBlockIdParamSchema>;
 type DesignerCursor = z.infer<typeof designerCursorSchema>;
 type CreateDesignerBody = z.infer<typeof createDesignerBodySchema>;
 type UpdateDesignerBody = z.infer<typeof updateDesignerBodySchema>;
+type CancelPolicyValue = z.infer<typeof cancelPolicySchema>;
 type PutWeeklySchedulesBody = z.infer<typeof putWeeklySchedulesBodySchema>;
 type PutScheduleExceptionsBody = z.infer<typeof putScheduleExceptionsBodySchema>;
 type ScheduleExceptionsQuery = z.infer<typeof scheduleExceptionsQuerySchema>;
@@ -228,6 +285,7 @@ export {
   designerCursorSchema,
   createDesignerBodySchema,
   updateDesignerBodySchema,
+  cancelPolicySchema,
   putWeeklySchedulesBodySchema,
   putScheduleExceptionsBodySchema,
   scheduleExceptionsQuerySchema,
@@ -241,6 +299,7 @@ export type {
   DesignerCursor,
   CreateDesignerBody,
   UpdateDesignerBody,
+  CancelPolicyValue,
   PutWeeklySchedulesBody,
   PutScheduleExceptionsBody,
   ScheduleExceptionsQuery,
