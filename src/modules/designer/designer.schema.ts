@@ -35,7 +35,40 @@ const designerProfileBodySchema = z.object({
 });
 
 const createDesignerBodySchema = designerProfileBodySchema;
-const updateDesignerBodySchema = designerProfileBodySchema;
+
+const cancelPolicySchema = z.enum(['ALWAYS', 'BEFORE_DAYS', 'NO_REFUND', 'MANUAL'], {
+  error: 'cancelPolicy가 올바르지 않습니다.',
+});
+
+const updateDesignerBodySchema = z
+  .object({
+    nickname: z.string().min(1, { error: 'nickname이 필요합니다.' }).optional(),
+    cancelPolicy: cancelPolicySchema.optional(),
+    cancelBeforeDays: z
+      .number()
+      .int({ error: 'cancelBeforeDays는 정수여야 합니다.' })
+      .positive({ error: 'cancelBeforeDays는 1 이상이어야 합니다.' })
+      .nullable()
+      .optional(),
+    cancelNotice: z
+      .string()
+      .max(500, { error: 'cancelNotice는 500자 이하여야 합니다.' })
+      .nullable()
+      .optional(),
+  })
+  .superRefine((body, ctx) => {
+    if (
+      body.nickname === undefined &&
+      body.cancelPolicy === undefined &&
+      body.cancelBeforeDays === undefined &&
+      body.cancelNotice === undefined
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message: '수정할 필드가 없습니다.',
+      });
+    }
+  });
 
 const timeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/, {
   error: '시각은 HH:mm 형식이어야 합니다.',
@@ -119,6 +152,7 @@ type CalendarBlockIdParam = z.infer<typeof calendarBlockIdParamSchema>;
 type DesignerCursor = z.infer<typeof designerCursorSchema>;
 type CreateDesignerBody = z.infer<typeof createDesignerBodySchema>;
 type UpdateDesignerBody = z.infer<typeof updateDesignerBodySchema>;
+type CancelPolicyValue = z.infer<typeof cancelPolicySchema>;
 type PutWeeklySchedulesBody = z.infer<typeof putWeeklySchedulesBodySchema>;
 type PutScheduleExceptionsBody = z.infer<typeof putScheduleExceptionsBodySchema>;
 type CreateCalendarBlockBody = z.infer<typeof createCalendarBlockBodySchema>;
@@ -131,6 +165,7 @@ export {
   designerCursorSchema,
   createDesignerBodySchema,
   updateDesignerBodySchema,
+  cancelPolicySchema,
   putWeeklySchedulesBodySchema,
   putScheduleExceptionsBodySchema,
   createCalendarBlockBodySchema,
@@ -143,6 +178,7 @@ export type {
   DesignerCursor,
   CreateDesignerBody,
   UpdateDesignerBody,
+  CancelPolicyValue,
   PutWeeklySchedulesBody,
   PutScheduleExceptionsBody,
   CreateCalendarBlockBody,

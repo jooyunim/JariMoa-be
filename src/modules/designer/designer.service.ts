@@ -21,6 +21,7 @@ import type {
   CreateCalendarBlockBody,
   PutScheduleExceptionsBody,
   PutWeeklySchedulesBody,
+  UpdateDesignerBody,
 } from './designer.schema';
 
 type Actor = {
@@ -115,9 +116,58 @@ const createDesignerService = async (userId: string, nickname: string) => {
   return toPublicDesigner(designer);
 };
 
-const updateDesignerService = async (id: number, actor: Actor, nickname: string) => {
-  await assertDesignerWritableByActor(id, actor);
-  const updated = await updateDesigner(id, nickname);
+const updateDesignerService = async (id: number, actor: Actor, body: UpdateDesignerBody) => {
+  const current = await assertDesignerWritableByActor(id, actor);
+
+  const nextPolicy = body.cancelPolicy ?? current.cancelPolicy;
+  const data: {
+    nickname?: string;
+    cancelPolicy?: UpdateDesignerBody['cancelPolicy'];
+    cancelBeforeDays?: number | null;
+    cancelNotice?: string | null;
+  } = {};
+
+  if (body.nickname !== undefined) {
+    data.nickname = body.nickname;
+  }
+
+  if (
+    body.cancelPolicy !== undefined ||
+    body.cancelBeforeDays !== undefined ||
+    body.cancelNotice !== undefined
+  ) {
+    if (body.cancelPolicy !== undefined) {
+      data.cancelPolicy = body.cancelPolicy;
+    }
+
+    if (nextPolicy === 'BEFORE_DAYS') {
+      const days =
+        body.cancelBeforeDays !== undefined ? body.cancelBeforeDays : current.cancelBeforeDays;
+      if (days == null) {
+        throw new AppError(
+          'BEFORE_DAYS는 cancelBeforeDays가 필요합니다.',
+          400,
+          'VALIDATION_FAILED',
+        );
+      }
+      data.cancelBeforeDays = days;
+    } else {
+      if (body.cancelBeforeDays != null) {
+        throw new AppError(
+          'cancelBeforeDays는 BEFORE_DAYS에서만 사용할 수 있습니다.',
+          400,
+          'VALIDATION_FAILED',
+        );
+      }
+      data.cancelBeforeDays = null;
+    }
+
+    if (body.cancelNotice !== undefined) {
+      data.cancelNotice = body.cancelNotice;
+    }
+  }
+
+  const updated = await updateDesigner(id, data);
   return toPublicDesigner(updated);
 };
 

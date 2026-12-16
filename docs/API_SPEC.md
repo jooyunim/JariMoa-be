@@ -120,9 +120,30 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | Method | Path | 설명 | 권한 |
 | --- | --- | --- | --- |
 | GET | `/designers` | 리스트 (정렬, 페이지네이션) | Public |
-| GET | `/designers/:id` | 상세 (CancelPolicy·안내 문구 응답 노출은 예정) | Public |
+| GET | `/designers/:id` | 상세 (`cancelPolicy` / `cancelBeforeDays` / `cancelNotice` 포함) | Public |
 | POST | `/designers` | 프로필 등록 (본인 User ↔ Designer) | DESIGNER |
-| PATCH | `/designers/:id` | 수정 (CancelPolicy 등) | DESIGNER(본인), ADMIN |
+| PATCH | `/designers/:id` | 수정 (닉네임·CancelPolicy) | DESIGNER(본인), ADMIN |
+
+#### `GET /designers/:id` 응답 (취소 정책)
+
+Designer 공개 필드에 포함.
+
+| 필드 | 설명 |
+| --- | --- |
+| `cancelPolicy` | `ALWAYS` \| `BEFORE_DAYS` \| `NO_REFUND` \| `MANUAL` |
+| `cancelBeforeDays` | `BEFORE_DAYS`일 때 N. 그 외 `null` |
+| `cancelNotice` | 안내 문구. 없으면 `null` |
+
+#### `PATCH /designers/:id` body
+
+부분 수정. 아래 중 하나 이상.
+
+| 필드 | 필수 | 설명 |
+| --- | --- | --- |
+| `nickname` | | 닉네임 |
+| `cancelPolicy` | | 취소 정책 |
+| `cancelBeforeDays` | | `BEFORE_DAYS`로 바꿀 때 필수(현재 값이 없을 때). 다른 정책이면 `null`로 저장 |
+| `cancelNotice` | | 안내 문구. `null`이면 삭제 |
 | DELETE | `/designers/:id` | soft delete | DESIGNER(본인), ADMIN |
 | GET | `/designers/:id/services` | 시술 리스트 | Public |
 | POST | `/designers/:id/services` | 시술 등록 | DESIGNER(본인) |
@@ -228,7 +249,7 @@ CancelPolicy 검증은 later.
 
 | 항목 | 비고 |
 | --- | --- |
-| Designer CancelPolicy 필드 | **스키마 반영** (`cancelPolicy` / `cancelBeforeDays` / `cancelNotice`). GET/PATCH·고객 취소 검증·환불·MANUAL resolve는 later [OD-4](./OPEN-DECISIONS.md) |
+| Designer CancelPolicy 필드 | **스키마 반영** (`cancelPolicy` / `cancelBeforeDays` / `cancelNotice`). GET/PATCH 구현. 고객 취소 검증·환불·MANUAL resolve는 later [OD-4](./OPEN-DECISIONS.md) |
 | Slot + version | **확정** — [OD-11](./OPEN-DECISIONS.md). 스키마 반영 |
 | Payment / HELD 플로우 | later |
 | Store / OWNER | 제품 비범위 — 도입 안 함 ([OD-2](./OPEN-DECISIONS.md)) |

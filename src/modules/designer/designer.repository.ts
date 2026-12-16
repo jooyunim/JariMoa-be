@@ -70,10 +70,17 @@ const createDesigner = async (userId: string, nickname: string) => {
   });
 };
 
-const updateDesigner = async (id: number, nickname: string) =>
+type UpdateDesignerData = {
+  nickname?: string;
+  cancelPolicy?: 'ALWAYS' | 'BEFORE_DAYS' | 'NO_REFUND' | 'MANUAL';
+  cancelBeforeDays?: number | null;
+  cancelNotice?: string | null;
+};
+
+const updateDesigner = async (id: number, data: UpdateDesignerData) =>
   prisma.designer.update({
     where: { id: BigInt(id) },
-    data: { nickname },
+    data,
   });
 
 const deleteDesigner = async (id: number) =>

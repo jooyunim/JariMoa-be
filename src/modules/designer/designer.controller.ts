@@ -89,8 +89,8 @@ const updateDesigner = async (req: Request, res: Response, next: NextFunction) =
   try {
     const actor = requireActor(req);
     const { id } = parseWithZod(designerIdParamSchema, req.params);
-    const { nickname } = parseWithZod(updateDesignerBodySchema, req.body);
-    const data = await updateDesignerService(id, actor, nickname);
+    const body = parseWithZod(updateDesignerBodySchema, req.body);
+    const data = await updateDesignerService(id, actor, body);
     res.status(200).json({
       success: true,
       code: 'DESIGNER_UPDATED',
