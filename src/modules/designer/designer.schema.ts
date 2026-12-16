@@ -1,18 +1,49 @@
 import { z } from 'zod';
 import { AppError } from '../../lib/error';
+import { isValidRegionPair, isValidRegionSido } from '../../lib/regions';
 
 const designerIdSchema = z.coerce
   .number()
   .int({ error: '유효하지 않은 id입니다.' })
   .positive({ error: '유효하지 않은 id입니다.' });
 
-const designerListQuerySchema = z.object({
-  limit: z.coerce
-    .number()
-    .int({ error: 'limit은 1 이상이어야 합니다.' })
-    .positive({ error: 'limit은 1 이상이어야 합니다.' }),
-  cursor: z.string().min(1).optional(),
-});
+const designerListQuerySchema = z
+  .object({
+    limit: z.coerce
+      .number()
+      .int({ error: 'limit은 1 이상이어야 합니다.' })
+      .positive({ error: 'limit은 1 이상이어야 합니다.' }),
+    cursor: z.string().min(1).optional(),
+    q: z.string().trim().min(1).optional(),
+    regionSido: z.string().min(1).optional(),
+    regionSigungu: z.string().min(1).optional(),
+  })
+  .superRefine((query, ctx) => {
+    if (query.regionSigungu && !query.regionSido) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'regionSigungu를 쓰려면 regionSido가 필요합니다.',
+      });
+      return;
+    }
+    if (query.regionSido && !isValidRegionSido(query.regionSido)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: '유효하지 않은 regionSido입니다.',
+      });
+      return;
+    }
+    if (
+      query.regionSido &&
+      query.regionSigungu &&
+      !isValidRegionPair(query.regionSido, query.regionSigungu)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message: '유효하지 않은 지역입니다.',
+      });
+    }
+  });
 
 const designerIdParamSchema = z.object({
   id: designerIdSchema,
@@ -28,11 +59,48 @@ const designerCursorSchema = z.object({
   createdAt: z.iso.datetime({ error: '유효하지 않은 cursor입니다.' }),
 });
 
-const designerProfileBodySchema = z.object({
-  nickname: z
-    .string({ error: 'nickname이 필요합니다.' })
-    .min(1, { error: 'nickname이 필요합니다.' }),
-});
+const regionValueSchema = z.string().min(1, { error: '지역 값이 비어 있습니다.' });
+
+const designerProfileBodySchema = z
+  .object({
+    nickname: z
+      .string({ error: 'nickname이 필요합니다.' })
+      .min(1, { error: 'nickname이 필요합니다.' }),
+    regionSido: z.union([regionValueSchema, z.null()]).optional(),
+    regionSigungu: z.union([regionValueSchema, z.null()]).optional(),
+  })
+  .superRefine((body, ctx) => {
+    const hasSido = body.regionSido !== undefined;
+    const hasSigungu = body.regionSigungu !== undefined;
+    if (hasSido !== hasSigungu) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'regionSido와 regionSigungu는 함께 보내야 합니다.',
+      });
+      return;
+    }
+    if (!hasSido) {
+      return;
+    }
+    if (body.regionSido === null && body.regionSigungu === null) {
+      return;
+    }
+    const sido = body.regionSido;
+    const sigungu = body.regionSigungu;
+    if (sido === null || sigungu === null || sido === undefined || sigungu === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'regionSido와 regionSigungu는 함께 보내야 합니다.',
+      });
+      return;
+    }
+    if (!isValidRegionPair(sido, sigungu)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: '유효하지 않은 지역입니다.',
+      });
+    }
+  });
 
 const createDesignerBodySchema = designerProfileBodySchema;
 const updateDesignerBodySchema = designerProfileBodySchema;

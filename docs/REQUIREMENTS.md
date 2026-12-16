@@ -46,19 +46,19 @@ OWNER / Store: **제품 비범위** ([OD-2](./OPEN-DECISIONS.md)).
 
 ### 3.1 CLIENT
 
-1. 회원가입: `POST /auth/signup` (`role=CLIENT`) — 이메일, 비밀번호, 비밀번호 확인, 이름, 닉네임(optional), 휴대전화
+1. 회원가입: `POST /auth/signup` (`role=CLIENT`) — 이메일, 비밀번호, 비밀번호 확인, 이름, **닉네임(필수)**, 휴대전화
 2. 로그인
 
 ### 3.2 DESIGNER
 
-1. 회원가입: `POST /auth/signup` (`role=DESIGNER`) — 이메일, 비밀번호, 비밀번호 확인, 이름, 휴대전화 (+ 닉네임 optional)
+1. 회원가입: `POST /auth/signup` (`role=DESIGNER`) — 이메일, 비밀번호, 비밀번호 확인, 이름, **닉네임(필수)**, 휴대전화
 2. 로그인 (Designer 프로필 없어도 가능)
 3. Designer 프로필 등록 (시술·스케줄·취소 정책 등) — `Designer.nickname` 필수
 
 ### 3.3 ADMIN
 
 1. Resend 초대 (또는 첫 ADMIN은 `seed:admin`)
-2. 회원가입: 이메일, 비밀번호, 비밀번호 확인, 이름 (`phoneNumber` 없음)
+2. 회원가입: 이메일, 비밀번호, 비밀번호 확인, 이름 (`phoneNumber` 없음). `nickname`은 `name`으로 채움
 3. 로그인
 4. 초대 토큰 만료: **7일**
 
@@ -69,7 +69,7 @@ OWNER / Store: **제품 비범위** ([OD-2](./OPEN-DECISIONS.md)).
 | 항목 | 규칙 |
 | --- | --- |
 | 휴대전화 | **중복 불가** (본인 인증·알림·계정 찾기) |
-| 닉네임 | **중복 허용** (표시용) |
+| 닉네임 | **필수** · **중복 허용** (리뷰·표시용 `User.nickname`. 디자이너 공개명은 `Designer.nickname`) |
 | Soft delete | `deletedAt` 사용 |
 
 ### 탈퇴

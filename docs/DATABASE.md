@@ -29,7 +29,7 @@ User (CLIENT | DESIGNER | ADMIN)
  └── ReservationStatusHistory[] (changedBy)
 ```
 
-**Store 테이블 없음.** 사업 단위는 `Designer` (`workplaceName`, `address`).  
+**Store 테이블 없음.** 사업 단위는 `Designer` (`workplaceName`, `regionSido`/`regionSigungu`, `address`).  
 예약: `User(CLIENT) → Reservation → Designer + Service`, 점유는 `Slot[]`.
 
 ---
@@ -44,7 +44,7 @@ User (CLIENT | DESIGNER | ADMIN)
 | email | String | unique | |
 | password | String | | |
 | name | String | | |
-| nickname | String? | | 중복 허용(스키마 제약 없음) |
+| nickname | String | | 필수. 중복 허용(스키마 제약 없음). CLIENT/DESIGNER 가입 필수. ADMIN은 수락/시드 시 `name`으로 채움 |
 | phoneNumber | String? | unique, nullable | CLIENT/DESIGNER 필수(앱). ADMIN은 null |
 | description | String? | | |
 | role | Role | | `CLIENT` \| `DESIGNER` \| `ADMIN` |
@@ -87,7 +87,9 @@ User (CLIENT | DESIGNER | ADMIN)
 | nickname | String | | |
 | description | String? | | |
 | workplaceName | String? | | 근무지/가게명 |
-| address | String? | | |
+| regionSido | String? | | 시/도 (예: `서울특별시`). Prisma enum 없음. 허용 값은 코드 allowlist (`src/lib/regions.ts`) |
+| regionSigungu | String? | | 시/군/구 (예: `강남구`). `regionSido`와 쌍. 인덱스 `(regionSido, regionSigungu)` |
+| address | String? | | 상세 주소 (표시용) |
 | status | DesignerStatus | default ACTIVE | `ACTIVE` \| `INACTIVE` |
 | cancelPolicy | CancelPolicy | default ALWAYS | `ALWAYS` \| `BEFORE_DAYS` \| `NO_REFUND` \| `MANUAL` — [REQUIREMENTS.md](./REQUIREMENTS.md) §8, [OD-4](./OPEN-DECISIONS.md) |
 | cancelBeforeDays | Int? | | `BEFORE_DAYS`일 때 시작 N일 전 기준. 그 외 null |
@@ -228,7 +230,8 @@ NotificationStatus:     READ | UNREAD
 | 영역 | 현재 표현 |
 | --- | --- |
 | 사업자 | `Role.DESIGNER` + Designer |
-| 근무지 표시 | `workplaceName`, `address` |
+| 근무지 표시 | `workplaceName`, `regionSido`/`regionSigungu`, `address` |
+| 목록 탐색 | `GET /designers`: `q`(닉네임), 지역 필터, `totalCount`, 항목 `minPrice`(시술 최저가) |
 | 영업/휴무 | WeeklySchedule, ScheduleException, CalendarBlock |
 | 예약 | Reservation (구간 + status) + Slot[] (30분·version) |
 | 리뷰 | Review 1:1 Reservation |

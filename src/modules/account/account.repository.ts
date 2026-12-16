@@ -39,7 +39,7 @@ const findActiveUserByPhone = (phoneNumber: string): Promise<User | null> =>
 const updateUserProfile = async (params: {
   userId: string;
   name?: string;
-  nickname?: string | null;
+  nickname?: string;
   description?: string | null;
   phoneNumber?: string;
 }): Promise<UserPublic | null> => {

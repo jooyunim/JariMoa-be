@@ -119,10 +119,35 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 
 | Method | Path | 설명 | 권한 |
 | --- | --- | --- | --- |
-| GET | `/designers` | 리스트 (정렬, 페이지네이션) | Public |
+| GET | `/designers` | 리스트 (cursor 페이지네이션, 닉네임 검색·지역 필터, `totalCount`/`minPrice`) | Public |
 | GET | `/designers/:id` | 상세 (CancelPolicy·안내 문구 응답 노출은 예정) | Public |
-| POST | `/designers` | 프로필 등록 (본인 User ↔ Designer) | DESIGNER |
-| PATCH | `/designers/:id` | 수정 (CancelPolicy 등) | DESIGNER(본인), ADMIN |
+| POST | `/designers` | 프로필 등록 (본인 User ↔ Designer, 지역 optional) | DESIGNER |
+| PATCH | `/designers/:id` | 수정 (닉네임·지역 등. CancelPolicy는 later) | DESIGNER(본인), ADMIN |
+
+#### `GET /designers` query
+
+| 파라미터 | 필수 | 설명 |
+| --- | --- | --- |
+| `limit` | O | 페이지 크기 |
+| `cursor` | | 다음 페이지 커서 |
+| `q` | | 닉네임 부분 일치 (case-insensitive) |
+| `regionSido` | | 시/도 exact match (예: `서울특별시`). 코드 allowlist |
+| `regionSigungu` | | 시/군/구 exact match. **`regionSido`와 함께** |
+
+#### `GET /designers` 응답 (목록)
+
+envelope에 `data` / `nextCursor` / `totalCount` (필터 적용 전체 건수).  
+`data[]` 항목은 Designer 공개 필드 + `minPrice` (`Service.price` 중 soft-delete 제외 최저가. 시술 없으면 `null`).
+
+#### `POST` / `PATCH /designers` body (지역)
+
+| 필드 | 필수 | 설명 |
+| --- | --- | --- |
+| `nickname` | O | |
+| `regionSido` | | 시/도. `regionSigungu`와 **함께** 보내거나, 둘 다 `null`(지역 해제, PATCH) |
+| `regionSigungu` | | 시/군/구 |
+
+지역 표기는 공식 행정구역명. 카카오맵 연동 없음(FE 셀렉트 → BE 저장). 허용 값: `be/src/lib/regions.ts`.
 | DELETE | `/designers/:id` | soft delete | DESIGNER(본인), ADMIN |
 | GET | `/designers/:id/services` | 시술 리스트 | Public |
 | POST | `/designers/:id/services` | 시술 등록 | DESIGNER(본인) |
