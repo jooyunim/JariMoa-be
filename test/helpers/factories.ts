@@ -14,6 +14,7 @@ const createUser = async (input: CreateUserInput = {}): Promise<User> => {
       email: `user-${unique}@test.local`,
       password: PLACEHOLDER_PASSWORD_HASH,
       name: '테스트 사용자',
+      nickname: '테스트 닉네임',
       role: 'CLIENT',
       ...input,
     },
