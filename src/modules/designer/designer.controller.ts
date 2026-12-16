@@ -4,6 +4,8 @@ import { AppError } from '../../lib/error';
 import {
   getDesignerListService,
   getDesignerByIdService,
+  getWeeklySchedulesService,
+  getScheduleExceptionsService,
   createDesignerService,
   updateDesignerService,
   deleteDesignerService,
@@ -21,6 +23,7 @@ import {
   parseWithZod,
   putScheduleExceptionsBodySchema,
   putWeeklySchedulesBodySchema,
+  scheduleExceptionsQuerySchema,
   updateDesignerBodySchema,
 } from './designer.schema';
 
@@ -136,6 +139,37 @@ const deleteDesigner = async (req: Request, res: Response, next: NextFunction) =
   }
 };
 
+const getWeeklySchedules = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { id } = parseWithZod(designerIdParamSchema, req.params);
+    const data = await getWeeklySchedulesService(id);
+    res.status(200).json({
+      success: true,
+      code: 'WEEKLY_SCHEDULES_OK',
+      message: '주간 영업시간을 불러왔습니다.',
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const getScheduleExceptions = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { id } = parseWithZod(designerIdParamSchema, req.params);
+    const query = parseWithZod(scheduleExceptionsQuerySchema, req.query);
+    const data = await getScheduleExceptionsService(id, query);
+    res.status(200).json({
+      success: true,
+      code: 'SCHEDULE_EXCEPTIONS_OK',
+      message: '스케줄 예외를 불러왔습니다.',
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 const putWeeklySchedules = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = requireUserId(req);
@@ -206,6 +240,8 @@ const removeCalendarBlock = async (req: Request, res: Response, next: NextFuncti
 export {
   getDesignerList,
   getDesignerById,
+  getWeeklySchedules,
+  getScheduleExceptions,
   createDesigner,
   updateDesigner,
   deleteDesigner,

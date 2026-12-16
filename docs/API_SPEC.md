@@ -85,6 +85,8 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | `ADMIN_INVITE_CREATED` | 201 | admin 초대 발송 |
 | `ADMIN_INVITE_ACCEPTED` | 201 | 초대로 admin 가입 |
 | `DESIGNER_NOT_FOUND` | 404 | 디자이너 없음/삭제됨 |
+| `WEEKLY_SCHEDULES_OK` | 200 | 주간 영업시간 조회 |
+| `SCHEDULE_EXCEPTIONS_OK` | 200 | 스케줄 예외 조회 |
 | `NOTIFICATION_LIST_OK` | 200 | 내 알림 목록 |
 | `NOTIFICATION_READ_OK` | 200 | 알림 읽음 |
 | `NOTIFICATION_READ_ALL_OK` | 200 | 전체 읽음 |
@@ -153,11 +155,22 @@ envelope에 `data` / `nextCursor` / `totalCount` (필터 적용 전체 건수).
 | POST | `/designers/:id/services` | 시술 등록 | DESIGNER(본인) |
 | PATCH | `/services/:id` | 시술 수정 | DESIGNER |
 | DELETE | `/services/:id` | 시술 soft delete | DESIGNER |
+| GET | `/designers/:id/weekly-schedules` | 주간 영업시간 (`weekday` 0=일…6=토, `startTime`/`endTime`=`HH:mm`) | Public |
 | PUT | `/designers/:id/weekly-schedules` | 주간 영업 (Slot 58일 동기화, 단일 트랜잭션) | DESIGNER |
+| GET | `/designers/:id/schedule-exceptions` | 휴무·예외일 (`date`=`YYYY-MM-DD`, 시각=`HH:mm`) | Public |
 | PUT | `/designers/:id/schedule-exceptions` | 특정일 휴무/커스텀 (같은 date upsert, Slot 동기화) | DESIGNER |
 | POST | `/designers/:id/calendar-blocks` | 구간 차단 (`AVAILABLE → BLOCKED`) | DESIGNER(본인) |
 | DELETE | `/designers/:id/calendar-blocks/:blockId` | 차단 해제 (`BLOCKED → AVAILABLE` 또는 영업시간 밖이면 Slot 삭제) | DESIGNER(본인) |
 | GET | `/designers/:id/stats` | 월별 예약 건수 등 | DESIGNER(본인), ADMIN |
+
+#### `GET /designers/:id/schedule-exceptions` query
+
+| 파라미터 | 필수 | 설명 |
+| --- | --- | --- |
+| `from` | | 시작일 `YYYY-MM-DD` (포함). 생략 시 **오늘(KST)** |
+| `to` | | 종료일 `YYYY-MM-DD` (포함). 생략 시 `from`+`SLOT_HORIZON_DAYS`(58) |
+
+달력에 없는 날짜(예: `2026-02-31`)나 최종 `from > to`(예: `to`만 과거로 보냄)는 `400 VALIDATION_FAILED`.
 
 스케줄·CalendarBlock 쓰기 규칙: [OD-10](./OPEN-DECISIONS.md), Slot 동기화: [OD-11](./OPEN-DECISIONS.md) / [ARCHITECTURE.md](./ARCHITECTURE.md) §6.7.
 
