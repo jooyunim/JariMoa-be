@@ -229,7 +229,7 @@ deletedAt   = now
 | Policy | client 취소 | 환불 (결제 도입 시) |
 | --- | --- | --- |
 | `ALWAYS` | 즉시 가능 | 예약금 100% |
-| `BEFORE_DAYS` | `cancelBeforeDays` 이전만 즉시 취소·환불. 이후는 `NO_REFUND`와 동일 | 기간 내 100% / 이후 환불 없음 |
+| `BEFORE_DAYS` | `cancelBeforeDays`(1~14일) 이전만 즉시 취소·환불. 이후는 `NO_REFUND`와 동일 | 기간 내 100% / 이후 환불 없음 |
 | `NO_REFUND` | 취소 가능 | 환불 없음 |
 | `MANUAL` | client는 **취소 요청만** | 환불 금액은 디자이너가 선택 (전액 / 부분 / 없음). 디자이너 상세에 취소 안내 문구 표시 |
 

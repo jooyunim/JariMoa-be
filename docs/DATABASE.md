@@ -124,7 +124,8 @@ User (CLIENT | DESIGNER | ADMIN)
 ### ScheduleException
 
 특정일 휴무/커스텀. `type`: `CLOSED` \| `CUSTOM_HOURS`. `@@unique([designerId, date])`.  
-**규칙:** 해당 날짜에 예외가 있으면 `WeeklySchedule`을 **덮어씀**. `CLOSED`=종일 불가, `CUSTOM_HOURS`=그날 예외 구간만 영업. → [ARCHITECTURE.md](./ARCHITECTURE.md) §6.4
+**규칙:** 해당 날짜에 예외가 있으면 `WeeklySchedule`을 **덮어씀**. `CLOSED`=종일 불가, `CUSTOM_HOURS`=그날 예외 구간만 영업. → [ARCHITECTURE.md](./ARCHITECTURE.md) §6.4  
+`memo`는 **고객에게 공개되는 안내 문구**(공개 GET 응답·매장 탭 노출). 개인 메모 용도 아님 → [OD-14](./OPEN-DECISIONS.md)
 
 ### CalendarBlock
 

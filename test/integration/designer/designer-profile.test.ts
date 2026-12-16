@@ -129,7 +129,8 @@ describe('PATCH /designers/:id', () => {
     ['지역 한쪽만', { regionSido: '서울특별시' }],
     ['허용 목록에 없는 지역', { regionSido: '인천광역시', regionSigungu: '서구' }],
     ['BEFORE_DAYS인데 기한 없음', { cancelPolicy: 'BEFORE_DAYS' }],
-    ['기한이 상한(365일) 초과', { cancelPolicy: 'BEFORE_DAYS', cancelBeforeDays: 3_000_000_000 }],
+    ['기한 15일 (범위 1~14 초과)', { cancelPolicy: 'BEFORE_DAYS', cancelBeforeDays: 15 }],
+    ['기한이 Int 범위 초과', { cancelPolicy: 'BEFORE_DAYS', cancelBeforeDays: 3_000_000_000 }],
   ])('%s → 400 VALIDATION_FAILED', async (_label, body) => {
     const { user, designer } = await createDesigner();
 

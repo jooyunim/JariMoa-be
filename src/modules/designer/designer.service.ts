@@ -68,6 +68,9 @@ type PublicCalendarBlock = Omit<CalendarBlock, 'id' | 'designerId'> & {
   designerId: string;
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SCHEDULE_EXCEPTION_MAX_RANGE_DAYS = 366;
+
 const formatStoredTime = (value: Date): string => {
   const parts = timeDateToParts(value);
   return formatTimeOfDay(parts.hour, parts.minute);
@@ -175,6 +178,15 @@ const getScheduleExceptionsService = async (
   // `to`만 보냈는데 오늘보다 이전이면 빈 결과 대신 400으로 알린다.
   if (from.getTime() > to.getTime()) {
     throw new AppError('from은 to보다 이후일 수 없습니다.', 400, 'VALIDATION_FAILED');
+  }
+
+  // 공개 API라 한 번에 조회할 수 있는 기간을 제한한다 ([OD-14](docs/OPEN-DECISIONS.md)).
+  if (to.getTime() - from.getTime() > SCHEDULE_EXCEPTION_MAX_RANGE_DAYS * DAY_MS) {
+    throw new AppError(
+      `조회 기간은 최대 ${String(SCHEDULE_EXCEPTION_MAX_RANGE_DAYS)}일입니다.`,
+      400,
+      'VALIDATION_FAILED',
+    );
   }
 
   const rows = await findScheduleExceptionsByDesignerId(designerId, { from, to });
