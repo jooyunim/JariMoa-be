@@ -39,7 +39,10 @@ type Actor = {
   role: Role;
 };
 
-type PublicDesigner = Omit<Designer, 'id'> & { id: string };
+type PublicDesigner = Omit<Designer, 'id'> & {
+  id: string;
+  minPrice: number | null;
+};
 
 type PublicWeeklySchedule = {
   id: string;
@@ -82,9 +85,10 @@ const parseYmdParam = (value: string): Date => {
   return kstYmdToDateOnly(y, m, d);
 };
 
-const toPublicDesigner = (designer: Designer): PublicDesigner => ({
+const toPublicDesigner = (designer: Designer, minPrice: number | null = null): PublicDesigner => ({
   ...designer,
   id: designer.id.toString(),
+  minPrice,
 });
 
 const toPublicWeeklySchedule = (row: WeeklySchedule): PublicWeeklySchedule => ({
@@ -119,11 +123,27 @@ const assertDesignerReadable = async (designerId: number) => {
   return designer;
 };
 
-const getDesignerListService = async (limit: number, cursor?: string) => {
-  const { data, nextCursor } = await findDesignerList(limit, cursor);
+type DesignerListFilter = {
+  q?: string;
+  regionSido?: string;
+  regionSigungu?: string;
+};
+
+type DesignerRegionFields = {
+  regionSido: string | null;
+  regionSigungu: string | null;
+};
+
+const getDesignerListService = async (
+  limit: number,
+  cursor?: string,
+  filter: DesignerListFilter = {},
+) => {
+  const { data, nextCursor, totalCount } = await findDesignerList(limit, cursor, filter);
   return {
-    data: data.map(toPublicDesigner),
+    data: data.map(({ minPrice, ...designer }) => toPublicDesigner(designer, minPrice)),
     nextCursor,
+    totalCount,
   };
 };
 
@@ -174,14 +194,23 @@ const assertDesignerWritableByActor = async (designerId: number, actor: Actor) =
   return designer;
 };
 
-const createDesignerService = async (userId: string, nickname: string) => {
-  const designer = await createDesigner(userId, nickname);
+const createDesignerService = async (
+  userId: string,
+  nickname: string,
+  region?: DesignerRegionFields,
+) => {
+  const designer = await createDesigner(userId, nickname, region);
   return toPublicDesigner(designer);
 };
 
-const updateDesignerService = async (id: number, actor: Actor, nickname: string) => {
+const updateDesignerService = async (
+  id: number,
+  actor: Actor,
+  nickname: string,
+  region?: DesignerRegionFields,
+) => {
   await assertDesignerWritableByActor(id, actor);
-  const updated = await updateDesigner(id, nickname);
+  const updated = await updateDesigner(id, nickname, region);
   return toPublicDesigner(updated);
 };
 

@@ -43,14 +43,22 @@ const requireActor = (req: Request): { userId: string; role: Role } => {
 
 const getDesignerList = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { limit, cursor } = parseWithZod(designerListQuerySchema, req.query);
-    const { data, nextCursor } = await getDesignerListService(limit, cursor);
+    const { limit, cursor, q, regionSido, regionSigungu } = parseWithZod(
+      designerListQuerySchema,
+      req.query,
+    );
+    const { data, nextCursor, totalCount } = await getDesignerListService(limit, cursor, {
+      q,
+      regionSido,
+      regionSigungu,
+    });
     res.status(200).json({
       success: true,
       code: 'DESIGNER_LIST_OK',
       message: '디자이너 목록을 불러왔습니다.',
       data,
       nextCursor,
+      totalCount,
     });
   } catch (error) {
     next(error);
@@ -72,11 +80,21 @@ const getDesignerById = async (req: Request, res: Response, next: NextFunction) 
   }
 };
 
+const toRegionFields = (body: { regionSido?: string | null; regionSigungu?: string | null }) => {
+  if (body.regionSido === undefined || body.regionSigungu === undefined) {
+    return undefined;
+  }
+  return {
+    regionSido: body.regionSido,
+    regionSigungu: body.regionSigungu,
+  };
+};
+
 const createDesigner = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = requireUserId(req);
-    const { nickname } = parseWithZod(createDesignerBodySchema, req.body);
-    const data = await createDesignerService(userId, nickname);
+    const body = parseWithZod(createDesignerBodySchema, req.body);
+    const data = await createDesignerService(userId, body.nickname, toRegionFields(body));
     res.status(201).json({
       success: true,
       code: 'DESIGNER_CREATED',
@@ -92,8 +110,8 @@ const updateDesigner = async (req: Request, res: Response, next: NextFunction) =
   try {
     const actor = requireActor(req);
     const { id } = parseWithZod(designerIdParamSchema, req.params);
-    const { nickname } = parseWithZod(updateDesignerBodySchema, req.body);
-    const data = await updateDesignerService(id, actor, nickname);
+    const body = parseWithZod(updateDesignerBodySchema, req.body);
+    const data = await updateDesignerService(id, actor, body.nickname, toRegionFields(body));
     res.status(200).json({
       success: true,
       code: 'DESIGNER_UPDATED',
