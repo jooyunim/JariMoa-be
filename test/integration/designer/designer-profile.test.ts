@@ -1,0 +1,80 @@
+import { z } from 'zod';
+import { createTestClient } from '../../helpers/app';
+import { authCookie } from '../../helpers/auth';
+import { prisma } from '../../helpers/db';
+import { createDesigner } from '../../helpers/factories';
+import { parseFailure, parseSuccess } from '../../helpers/http';
+
+const publicDesignerSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  nickname: z.string(),
+  cancelPolicy: z.string(),
+});
+
+describe('GET /designers/:id', () => {
+  it('공개 프로필을 반환한다', async () => {
+    const { designer } = await createDesigner({ nickname: '소연' });
+
+    const res = await createTestClient().get(`/designers/${designer.id.toString()}`);
+
+    expect(res.status).toBe(200);
+    const body = parseSuccess(res, publicDesignerSchema);
+    expect(body.code).toBe('DESIGNER_GET_OK');
+    expect(body.data).toMatchObject({
+      id: designer.id.toString(),
+      nickname: '소연',
+      cancelPolicy: 'ALWAYS',
+    });
+  });
+
+  it('soft delete된 디자이너는 404 DESIGNER_NOT_FOUND', async () => {
+    const { designer } = await createDesigner({ deletedAt: new Date() });
+
+    const res = await createTestClient().get(`/designers/${designer.id.toString()}`);
+
+    expect(res.status).toBe(404);
+    expect(parseFailure(res).code).toBe('DESIGNER_NOT_FOUND');
+  });
+});
+
+describe('PATCH /designers/:id', () => {
+  it('로그인하지 않으면 401 UNAUTHORIZED', async () => {
+    const { designer } = await createDesigner();
+
+    const res = await createTestClient()
+      .patch(`/designers/${designer.id.toString()}`)
+      .send({ nickname: '새 닉네임' });
+
+    expect(res.status).toBe(401);
+    expect(parseFailure(res).code).toBe('UNAUTHORIZED');
+  });
+
+  it('다른 디자이너의 프로필은 403 FORBIDDEN', async () => {
+    const { designer } = await createDesigner();
+    const { user: otherUser } = await createDesigner();
+
+    const res = await createTestClient()
+      .patch(`/designers/${designer.id.toString()}`)
+      .set('Cookie', authCookie(otherUser))
+      .send({ nickname: '새 닉네임' });
+
+    expect(res.status).toBe(403);
+    expect(parseFailure(res).code).toBe('FORBIDDEN');
+  });
+
+  it('본인은 닉네임을 수정할 수 있다', async () => {
+    const { user, designer } = await createDesigner({ nickname: '이전 닉네임' });
+
+    const res = await createTestClient()
+      .patch(`/designers/${designer.id.toString()}`)
+      .set('Cookie', authCookie(user))
+      .send({ nickname: '새 닉네임' });
+
+    expect(res.status).toBe(200);
+    expect(parseSuccess(res, publicDesignerSchema).data.nickname).toBe('새 닉네임');
+
+    const saved = await prisma.designer.findUniqueOrThrow({ where: { id: designer.id } });
+    expect(saved.nickname).toBe('새 닉네임');
+  });
+});
