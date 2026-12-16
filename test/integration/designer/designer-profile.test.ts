@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import * as designerRepository from '../../../src/modules/designer/designer.repository';
 import { createTestClient } from '../../helpers/app';
 import { authCookie } from '../../helpers/auth';
 import { prisma } from '../../helpers/db';
@@ -128,6 +129,7 @@ describe('PATCH /designers/:id', () => {
     ['지역 한쪽만', { regionSido: '서울특별시' }],
     ['허용 목록에 없는 지역', { regionSido: '인천광역시', regionSigungu: '서구' }],
     ['BEFORE_DAYS인데 기한 없음', { cancelPolicy: 'BEFORE_DAYS' }],
+    ['기한이 상한(365일) 초과', { cancelPolicy: 'BEFORE_DAYS', cancelBeforeDays: 3_000_000_000 }],
   ])('%s → 400 VALIDATION_FAILED', async (_label, body) => {
     const { user, designer } = await createDesigner();
 
@@ -138,5 +140,24 @@ describe('PATCH /designers/:id', () => {
 
     expect(res.status).toBe(400);
     expect(parseFailure(res).code).toBe('VALIDATION_FAILED');
+  });
+
+  it('cancelNotice만 보내면 정책·기한은 다시 쓰지 않는다 (동시 요청 시 오래된 값으로 덮어쓰기 방지)', async () => {
+    const { user, designer } = await createDesigner({
+      cancelPolicy: 'BEFORE_DAYS',
+      cancelBeforeDays: 3,
+    });
+    const updateSpy = jest.spyOn(designerRepository, 'updateDesigner');
+
+    const res = await createTestClient()
+      .patch(`/designers/${designer.id.toString()}`)
+      .set('Cookie', authCookie(user))
+      .send({ cancelNotice: '당일 취소는 연락 주세요' });
+
+    expect(res.status).toBe(200);
+    expect(updateSpy).toHaveBeenCalledWith(Number(designer.id), {
+      cancelNotice: '당일 취소는 연락 주세요',
+    });
+    updateSpy.mockRestore();
   });
 });

@@ -169,8 +169,10 @@ Designer 공개 필드에 포함.
 | `regionSido` | | 시/도. `regionSigungu`와 **함께** 보내거나, 둘 다 `null`(지역 해제) |
 | `regionSigungu` | | 시/군/구 |
 | `cancelPolicy` | | 취소 정책 |
-| `cancelBeforeDays` | | `BEFORE_DAYS`로 바꿀 때 필수(현재 값이 없을 때). 다른 정책이면 `null`로 저장 |
+| `cancelBeforeDays` | | 1~365 정수. `BEFORE_DAYS`로 바꿀 때 필수(현재 값이 없을 때). 다른 정책이면 `null`로 저장 |
 | `cancelNotice` | | 안내 문구. `null`이면 삭제 |
+
+`cancelPolicy`·`cancelBeforeDays`는 둘 중 하나라도 보내면 함께 저장된다(정책·기한 조합이 항상 일관). `cancelNotice`만 보내면 정책·기한은 바뀌지 않는다.
 
 지역 표기는 공식 행정구역명. 카카오맵 연동 없음(FE 셀렉트 → BE 저장). 허용 값: `be/src/lib/regions.ts`.
 | DELETE | `/designers/:id` | soft delete | DESIGNER(본인), ADMIN |

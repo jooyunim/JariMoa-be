@@ -212,7 +212,6 @@ const createDesignerService = async (
 const updateDesignerService = async (id: number, actor: Actor, body: UpdateDesignerBody) => {
   const current = await assertDesignerWritableByActor(id, actor);
 
-  const nextPolicy = body.cancelPolicy ?? current.cancelPolicy;
   const data: {
     nickname?: string;
     regionSido?: string | null;
@@ -232,14 +231,12 @@ const updateDesignerService = async (id: number, actor: Actor, body: UpdateDesig
     data.regionSigungu = body.regionSigungu;
   }
 
-  if (
-    body.cancelPolicy !== undefined ||
-    body.cancelBeforeDays !== undefined ||
-    body.cancelNotice !== undefined
-  ) {
-    if (body.cancelPolicy !== undefined) {
-      data.cancelPolicy = body.cancelPolicy;
-    }
+  // 정책·기한을 건드리는 요청만 둘을 **항상 쌍으로** 쓴다. 동시에 다른 PATCH가 들어와도
+  // (마지막 쓰기가 이기더라도) `BEFORE_DAYS` + `null` 같은 깨진 조합이 저장되지 않는다.
+  // `cancelNotice`만 보내는 요청은 정책·기한을 다시 쓰지 않는다.
+  if (body.cancelPolicy !== undefined || body.cancelBeforeDays !== undefined) {
+    const nextPolicy = body.cancelPolicy ?? current.cancelPolicy;
+    data.cancelPolicy = nextPolicy;
 
     if (nextPolicy === 'BEFORE_DAYS') {
       const days =
@@ -262,10 +259,10 @@ const updateDesignerService = async (id: number, actor: Actor, body: UpdateDesig
       }
       data.cancelBeforeDays = null;
     }
+  }
 
-    if (body.cancelNotice !== undefined) {
-      data.cancelNotice = body.cancelNotice;
-    }
+  if (body.cancelNotice !== undefined) {
+    data.cancelNotice = body.cancelNotice;
   }
 
   const updated = await updateDesigner(id, data);
