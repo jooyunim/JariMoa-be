@@ -3,6 +3,8 @@ import { requireAuth, requireRole } from '../../middlewares/auth.middleware';
 import {
   getDesignerList,
   getDesignerById,
+  getWeeklySchedules,
+  getScheduleExceptions,
   createDesigner,
   updateDesigner,
   deleteDesigner,
@@ -26,6 +28,8 @@ router.get('/:id/services', listServicesByDesigner);
 router.post('/:id/services', requireAuth, requireRole('DESIGNER'), createServiceForDesigner);
 router.get('/:id/reservations', requireAuth, requireRole('DESIGNER'), getDesignerReservations);
 
+router.get('/:id/weekly-schedules', getWeeklySchedules);
+router.get('/:id/schedule-exceptions', getScheduleExceptions);
 router.put('/:id/weekly-schedules', requireAuth, requireRole('DESIGNER'), putWeeklySchedules);
 router.put('/:id/schedule-exceptions', requireAuth, requireRole('DESIGNER'), putScheduleExceptions);
 router.post('/:id/calendar-blocks', requireAuth, requireRole('DESIGNER'), postCalendarBlock);

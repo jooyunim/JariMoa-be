@@ -7,11 +7,21 @@ import type {
 } from '@prisma/client';
 import { AppError } from '../../lib/error';
 import {
+  addKstDays,
+  getKstYmd,
+  kstYmdToDateOnly,
+  parseDateOnlyToKstYmd,
+  SLOT_HORIZON_DAYS,
+} from '../../lib/kst';
+import { formatTimeOfDay, timeDateToParts } from '../../lib/time-of-day';
+import {
   findDesignerList,
   findDesignerById,
   createDesigner,
   updateDesigner,
   deleteDesigner,
+  findWeeklySchedulesByDesignerId,
+  findScheduleExceptionsByDesignerId,
   replaceWeeklySchedules,
   upsertScheduleExceptions,
   createCalendarBlock,
@@ -21,6 +31,7 @@ import type {
   CreateCalendarBlockBody,
   PutScheduleExceptionsBody,
   PutWeeklySchedulesBody,
+  ScheduleExceptionsQuery,
 } from './designer.schema';
 
 type Actor = {
@@ -30,19 +41,45 @@ type Actor = {
 
 type PublicDesigner = Omit<Designer, 'id'> & { id: string };
 
-type PublicWeeklySchedule = Omit<WeeklySchedule, 'id' | 'designerId'> & {
+type PublicWeeklySchedule = {
   id: string;
   designerId: string;
+  weekday: number;
+  startTime: string;
+  endTime: string;
 };
 
-type PublicScheduleException = Omit<ScheduleException, 'id' | 'designerId'> & {
+type PublicScheduleException = {
   id: string;
   designerId: string;
+  date: string;
+  type: ScheduleException['type'];
+  startTime: string | null;
+  endTime: string | null;
+  memo: string | null;
 };
 
 type PublicCalendarBlock = Omit<CalendarBlock, 'id' | 'designerId'> & {
   id: string;
   designerId: string;
+};
+
+const formatStoredTime = (value: Date): string => {
+  const parts = timeDateToParts(value);
+  return formatTimeOfDay(parts.hour, parts.minute);
+};
+
+const formatDateOnly = (value: Date): string => {
+  const ymd = parseDateOnlyToKstYmd(value);
+  return `${String(ymd.year).padStart(4, '0')}-${String(ymd.month).padStart(2, '0')}-${String(ymd.day).padStart(2, '0')}`;
+};
+
+const parseYmdParam = (value: string): Date => {
+  const [y, m, d] = value.split('-').map(Number);
+  if (!y || !m || !d) {
+    throw new AppError('date는 YYYY-MM-DD 형식이어야 합니다.', 400, 'VALIDATION_FAILED');
+  }
+  return kstYmdToDateOnly(y, m, d);
 };
 
 const toPublicDesigner = (designer: Designer): PublicDesigner => ({
@@ -51,15 +88,21 @@ const toPublicDesigner = (designer: Designer): PublicDesigner => ({
 });
 
 const toPublicWeeklySchedule = (row: WeeklySchedule): PublicWeeklySchedule => ({
-  ...row,
   id: row.id.toString(),
   designerId: row.designerId.toString(),
+  weekday: row.weekday,
+  startTime: formatStoredTime(row.startTime),
+  endTime: formatStoredTime(row.endTime),
 });
 
 const toPublicScheduleException = (row: ScheduleException): PublicScheduleException => ({
-  ...row,
   id: row.id.toString(),
   designerId: row.designerId.toString(),
+  date: formatDateOnly(row.date),
+  type: row.type,
+  startTime: row.startTime ? formatStoredTime(row.startTime) : null,
+  endTime: row.endTime ? formatStoredTime(row.endTime) : null,
+  memo: row.memo,
 });
 
 const toPublicCalendarBlock = (row: CalendarBlock): PublicCalendarBlock => ({
@@ -67,6 +110,14 @@ const toPublicCalendarBlock = (row: CalendarBlock): PublicCalendarBlock => ({
   id: row.id.toString(),
   designerId: row.designerId.toString(),
 });
+
+const assertDesignerReadable = async (designerId: number) => {
+  const designer = await findDesignerById(designerId);
+  if (!designer || designer.deletedAt) {
+    throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
+  }
+  return designer;
+};
 
 const getDesignerListService = async (limit: number, cursor?: string) => {
   const { data, nextCursor } = await findDesignerList(limit, cursor);
@@ -77,19 +128,35 @@ const getDesignerListService = async (limit: number, cursor?: string) => {
 };
 
 const getDesignerByIdService = async (id: number) => {
-  const designer = await findDesignerById(id);
-  if (!designer || designer.deletedAt) {
-    throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
-  }
-
+  const designer = await assertDesignerReadable(id);
   return toPublicDesigner(designer);
 };
 
+const getWeeklySchedulesService = async (designerId: number) => {
+  await assertDesignerReadable(designerId);
+  const rows = await findWeeklySchedulesByDesignerId(designerId);
+  return rows.map(toPublicWeeklySchedule);
+};
+
+const getScheduleExceptionsService = async (
+  designerId: number,
+  query: ScheduleExceptionsQuery = {},
+) => {
+  await assertDesignerReadable(designerId);
+
+  const today = getKstYmd(new Date());
+  const defaultFrom = kstYmdToDateOnly(today.year, today.month, today.day);
+  const defaultTo = addKstDays(defaultFrom, SLOT_HORIZON_DAYS);
+
+  const from = query.from ? parseYmdParam(query.from) : defaultFrom;
+  const to = query.to ? parseYmdParam(query.to) : defaultTo;
+
+  const rows = await findScheduleExceptionsByDesignerId(designerId, { from, to });
+  return rows.map(toPublicScheduleException);
+};
+
 const assertDesignerOwnedByUser = async (designerId: number, userId: string) => {
-  const designer = await findDesignerById(designerId);
-  if (!designer || designer.deletedAt) {
-    throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
-  }
+  const designer = await assertDesignerReadable(designerId);
   if (designer.userId !== userId) {
     throw new AppError('권한이 없습니다.', 403, 'FORBIDDEN');
   }
@@ -97,10 +164,7 @@ const assertDesignerOwnedByUser = async (designerId: number, userId: string) => 
 };
 
 const assertDesignerWritableByActor = async (designerId: number, actor: Actor) => {
-  const designer = await findDesignerById(designerId);
-  if (!designer || designer.deletedAt) {
-    throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
-  }
+  const designer = await assertDesignerReadable(designerId);
   if (actor.role === 'ADMIN') {
     return designer;
   }
@@ -171,6 +235,8 @@ const deleteCalendarBlockService = async (designerId: number, blockId: number, u
 export {
   getDesignerListService,
   getDesignerByIdService,
+  getWeeklySchedulesService,
+  getScheduleExceptionsService,
   createDesignerService,
   updateDesignerService,
   deleteDesignerService,

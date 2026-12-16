@@ -93,6 +93,24 @@ const putScheduleExceptionsBodySchema = z.object({
   }),
 });
 
+const ymdDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, { error: 'date는 YYYY-MM-DD 형식이어야 합니다.' });
+
+const scheduleExceptionsQuerySchema = z
+  .object({
+    from: ymdDateSchema.optional(),
+    to: ymdDateSchema.optional(),
+  })
+  .superRefine((query, ctx) => {
+    if (query.from && query.to && query.from > query.to) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'from은 to보다 이후일 수 없습니다.',
+      });
+    }
+  });
+
 const createCalendarBlockBodySchema = z
   .object({
     type: z.enum(['EXTERNAL_BOOKING', 'TIME_OFF', 'ETC']),
@@ -121,6 +139,7 @@ type CreateDesignerBody = z.infer<typeof createDesignerBodySchema>;
 type UpdateDesignerBody = z.infer<typeof updateDesignerBodySchema>;
 type PutWeeklySchedulesBody = z.infer<typeof putWeeklySchedulesBodySchema>;
 type PutScheduleExceptionsBody = z.infer<typeof putScheduleExceptionsBodySchema>;
+type ScheduleExceptionsQuery = z.infer<typeof scheduleExceptionsQuerySchema>;
 type CreateCalendarBlockBody = z.infer<typeof createCalendarBlockBodySchema>;
 
 export {
@@ -133,6 +152,7 @@ export {
   updateDesignerBodySchema,
   putWeeklySchedulesBodySchema,
   putScheduleExceptionsBodySchema,
+  scheduleExceptionsQuerySchema,
   createCalendarBlockBodySchema,
   parseWithZod,
 };
@@ -145,5 +165,6 @@ export type {
   UpdateDesignerBody,
   PutWeeklySchedulesBody,
   PutScheduleExceptionsBody,
+  ScheduleExceptionsQuery,
   CreateCalendarBlockBody,
 };

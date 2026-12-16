@@ -362,12 +362,44 @@ const deleteCalendarBlock = async (designerId: number, blockId: number) => {
   });
 };
 
+const findWeeklySchedulesByDesignerId = (designerId: number) =>
+  prisma.weeklySchedule.findMany({
+    where: { designerId: BigInt(designerId) },
+    orderBy: { weekday: 'asc' },
+  });
+
+type ScheduleExceptionDateFilter = {
+  from?: Date;
+  to?: Date;
+};
+
+const findScheduleExceptionsByDesignerId = (
+  designerId: number,
+  filter: ScheduleExceptionDateFilter = {},
+) =>
+  prisma.scheduleException.findMany({
+    where: {
+      designerId: BigInt(designerId),
+      ...(filter.from || filter.to
+        ? {
+            date: {
+              ...(filter.from ? { gte: filter.from } : {}),
+              ...(filter.to ? { lte: filter.to } : {}),
+            },
+          }
+        : {}),
+    },
+    orderBy: { date: 'asc' },
+  });
+
 export {
   findDesignerList,
   findDesignerById,
   createDesigner,
   updateDesigner,
   deleteDesigner,
+  findWeeklySchedulesByDesignerId,
+  findScheduleExceptionsByDesignerId,
   replaceWeeklySchedules,
   upsertScheduleExceptions,
   createCalendarBlock,
