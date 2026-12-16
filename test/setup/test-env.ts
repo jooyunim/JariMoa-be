@@ -2,12 +2,22 @@
 
 const DEFAULT_TEST_DATABASE_URL = 'postgresql://postgres:postgres@localhost:5433/booking_test';
 
+const LOCAL_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1']);
+
+// 통합 테스트는 매번 전체 테이블을 TRUNCATE한다. 로컬의 `*_test` DB가 아니면 시작하지 않는다.
 const resolveTestDatabaseUrl = (): string => {
   const url = process.env.TEST_DATABASE_URL ?? DEFAULT_TEST_DATABASE_URL;
-  const dbName = new URL(url).pathname.replace(/^\//, '');
-  if (!dbName.includes('test')) {
+  const parsed = new URL(url);
+  const dbName = parsed.pathname.replace(/^\//, '');
+
+  if (!dbName.endsWith('_test')) {
     throw new Error(
-      `테스트 DB 이름에 'test'가 포함되어야 합니다 (현재: '${dbName}'). 개발/운영 DB 보호용 검사입니다.`,
+      `테스트 DB 이름은 '_test'로 끝나야 합니다 (현재: '${dbName}'). 개발/운영 DB 보호용 검사입니다.`,
+    );
+  }
+  if (!LOCAL_HOSTS.has(parsed.hostname)) {
+    throw new Error(
+      `테스트 DB는 localhost에만 연결할 수 있습니다 (현재: '${parsed.hostname}'). 개발/운영 DB 보호용 검사입니다.`,
     );
   }
   return url;

@@ -90,7 +90,7 @@ npm run build && npm start   # 프로덕션 빌드 실행
 | `npm run build` | `tsc` 빌드 |
 | `npm start` | `dist` 실행 |
 | `npm test` | 단위 + 통합 테스트 |
-| `npm run test:unit` / `test:integration` | 단위만 / 통합만 (통합은 순차 실행) |
+| `npm run test:unit` / `test:integration` | 단위만 / 통합만 |
 | `npm run test:watch` | 단위 테스트 watch |
 | `npm run test:db:up` / `test:db:down` | 테스트 DB 컨테이너 시작 / 삭제 |
 | `npm run lint` / `lint:fix` | ESLint |
@@ -104,8 +104,8 @@ npm test
 ```
 
 - **단위** `test/unit/**/*.test.ts`: DB 없이 실행.
-- **통합** `test/integration/**/*.test.ts`: `globalSetup`에서 `prisma migrate deploy`, 테스트마다 전체 테이블 `TRUNCATE`. supertest로 `src/app.ts`에 직접 요청.
-- 테스트는 개발용 `.env`를 읽지 않는다. DB는 `TEST_DATABASE_URL`(기본 `postgresql://postgres:postgres@localhost:5433/booking_test`)을 쓰며, **DB 이름에 `test`가 없으면 시작하지 않는다.**
+- **통합** `test/integration/**/*.test.ts`: `globalSetup`에서 `prisma migrate deploy`, 테스트마다 전체 테이블 `TRUNCATE`. DB를 공유하므로 `maxWorkers: 1`로 순차 실행. supertest로 `src/app.ts`에 직접 요청.
+- 테스트는 개발용 `.env`를 읽지 않는다. DB는 `TEST_DATABASE_URL`(기본 `postgresql://postgres:postgres@localhost:5433/booking_test`)을 쓰며, **DB 이름이 `_test`로 끝나지 않거나 호스트가 `localhost`/`127.0.0.1`이 아니면 시작하지 않는다.**
 - 메일(Resend)은 테스트에서 발송되지 않는다 (`RESEND_API_KEY` 빈 값).
 - 헬퍼: `createTestClient()`, `createUser()` / `createDesigner()`, `authCookie(user)`, `parseSuccess()` / `parseFailure()`.
 - CI(`.github/workflows/ci.yml`)의 `test` job이 Postgres 서비스 컨테이너로 같은 테스트를 돌린다.

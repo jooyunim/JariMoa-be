@@ -10,6 +10,9 @@ const common = {
 };
 
 const config: Config = {
+  // 통합 테스트는 DB 하나를 공유하고 테스트마다 TRUNCATE한다.
+  // 실행 방법(npm script, npx jest, IDE)과 관계없이 순차 실행되도록 설정에서 강제한다.
+  maxWorkers: 1,
   projects: [
     {
       ...common,

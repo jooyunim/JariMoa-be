@@ -60,7 +60,7 @@ jobs:
           --health-timeout 5s
           --health-retries 15
     env:
-      # test/setup/test-env.ts가 읽는다. DB 이름에 'test'가 없으면 테스트가 시작되지 않는다.
+      # test/setup/test-env.ts가 읽는다. DB 이름이 '_test'로 끝나고 localhost여야 테스트가 시작된다.
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/booking_test
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/booking_test
     steps:
