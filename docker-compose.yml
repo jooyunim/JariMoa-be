@@ -17,6 +17,25 @@ services:
       timeout: 5s
       retries: 5
 
+  # 테스트 전용 DB (`npm run test:db:up`). 데이터는 tmpfs라 컨테이너를 내리면 사라진다.
+  db-test:
+    image: postgres:16-alpine
+    container_name: booking-db-test
+    profiles: ['test']
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: booking_test
+    ports:
+      - '5433:5432'
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d booking_test']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
   api:
     build:
       context: .

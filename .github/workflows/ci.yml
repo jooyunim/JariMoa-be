@@ -41,3 +41,41 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: booking_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d booking_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      # test/setup/test-env.ts가 읽는다. DB 이름에 'test'가 없으면 테스트가 시작되지 않는다.
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/booking_test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/booking_test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Prisma generate
+        run: npx prisma generate
+
+      # 통합 테스트 globalSetup에서 prisma migrate deploy 실행
+      - name: Test (unit + integration)
+        run: npm test
