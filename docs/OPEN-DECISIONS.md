@@ -281,3 +281,20 @@ Slot 동기화·스케줄↔예약: [OD-11](#od-11-예약-동시성-제어-slot-
 | v1 | 채팅·문의 **미구현** (out of scope) |
 
 상태: **확정 (later 범위만)**. 스키마·API·채널(WebSocket 등)은 도입 시 결정.
+
+---
+
+## OD-14. 공개 스케줄 조회·취소 기한 범위
+
+`GET /designers/:id/schedule-exceptions`(Public)와 `PATCH /designers/:id` 취소 정책 입력값의 범위를 정한다.
+
+| 항목 | 확정 |
+| --- | --- |
+| `ScheduleException.memo` 공개 여부 | **고객에게 공개되는 안내 문구**. 공개 GET 응답에 포함하고 FE 매장 탭에 표시한다. 디자이너 개인 메모 용도로 쓰지 않는다 (입력 UI에 "고객에게 보이는 문구" 안내) |
+| 예외 조회 기간 상한 | `to - from` **최대 366일**. 초과 → `400 VALIDATION_FAILED` |
+| `cancelBeforeDays` 범위 | **1~14일** (FE 셀렉트와 동일). 범위 밖 → `400 VALIDATION_FAILED` |
+
+반영: [API_SPEC.md](./API_SPEC.md) Designer, [DATABASE.md](./DATABASE.md) ScheduleException, [REQUIREMENTS.md](./REQUIREMENTS.md) §8.
+
+상태: **확정**
+

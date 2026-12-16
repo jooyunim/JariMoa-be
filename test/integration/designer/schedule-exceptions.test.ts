@@ -49,4 +49,16 @@ describe('GET /designers/:id/schedule-exceptions', () => {
       expect(parseFailure(res).code).toBe('VALIDATION_FAILED');
     },
   );
+
+  it('조회 기간은 최대 366일 (OD-14)', async () => {
+    const { designer } = await createDesigner();
+    const client = createTestClient();
+
+    const ok = await client.get(url(designer.id, 'from=2099-01-01&to=2100-01-02'));
+    expect(ok.status).toBe(200);
+
+    const tooLong = await client.get(url(designer.id, 'from=2099-01-01&to=2100-01-03'));
+    expect(tooLong.status).toBe(400);
+    expect(parseFailure(tooLong).code).toBe('VALIDATION_FAILED');
+  });
 });

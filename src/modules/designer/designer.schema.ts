@@ -116,7 +116,8 @@ const designerProfileBodySchema = z
 
 const createDesignerBodySchema = designerProfileBodySchema;
 
-const CANCEL_BEFORE_DAYS_MAX = 365;
+/** `BEFORE_DAYS` 기한 범위 1~14일 ([OD-14](../../../docs/OPEN-DECISIONS.md)). FE 셀렉트와 같다. */
+const CANCEL_BEFORE_DAYS_MAX = 14;
 
 const cancelPolicySchema = z.enum(['ALWAYS', 'BEFORE_DAYS', 'NO_REFUND', 'MANUAL'], {
   error: 'cancelPolicy가 올바르지 않습니다.',
@@ -131,7 +132,6 @@ const updateDesignerBodySchema = z
       .number()
       .int({ error: 'cancelBeforeDays는 정수여야 합니다.' })
       .positive({ error: 'cancelBeforeDays는 1 이상이어야 합니다.' })
-      // 입력 안전 상한(Int4 범위 초과로 인한 500 방지). 비즈니스 상한은 미정, FE 셀렉트는 1~14일.
       .max(CANCEL_BEFORE_DAYS_MAX, {
         error: `cancelBeforeDays는 ${String(CANCEL_BEFORE_DAYS_MAX)} 이하여야 합니다.`,
       })
@@ -278,6 +278,7 @@ type ScheduleExceptionsQuery = z.infer<typeof scheduleExceptionsQuerySchema>;
 type CreateCalendarBlockBody = z.infer<typeof createCalendarBlockBodySchema>;
 
 export {
+  CANCEL_BEFORE_DAYS_MAX,
   designerIdSchema,
   designerListQuerySchema,
   designerIdParamSchema,
