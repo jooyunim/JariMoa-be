@@ -165,11 +165,16 @@ const getScheduleExceptionsService = async (
   await assertDesignerReadable(designerId);
 
   const today = getKstYmd(new Date());
-  const defaultFrom = kstYmdToDateOnly(today.year, today.month, today.day);
-  const defaultTo = addKstDays(defaultFrom, SLOT_HORIZON_DAYS);
+  const todayDateOnly = kstYmdToDateOnly(today.year, today.month, today.day);
 
-  const from = query.from ? parseYmdParam(query.from) : defaultFrom;
-  const to = query.to ? parseYmdParam(query.to) : defaultTo;
+  // 한쪽만 오면 빠진 쪽을 보낸 값 기준으로 채운다 (to = from + 58일).
+  const from = query.from ? parseYmdParam(query.from) : todayDateOnly;
+  const to = query.to ? parseYmdParam(query.to) : addKstDays(from, SLOT_HORIZON_DAYS);
+
+  // `to`만 보냈는데 오늘보다 이전이면 빈 결과 대신 400으로 알린다.
+  if (from.getTime() > to.getTime()) {
+    throw new AppError('from은 to보다 이후일 수 없습니다.', 400, 'VALIDATION_FAILED');
+  }
 
   const rows = await findScheduleExceptionsByDesignerId(designerId, { from, to });
   return rows.map(toPublicScheduleException);

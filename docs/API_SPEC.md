@@ -168,7 +168,9 @@ envelope에 `data` / `nextCursor` / `totalCount` (필터 적용 전체 건수).
 | 파라미터 | 필수 | 설명 |
 | --- | --- | --- |
 | `from` | | 시작일 `YYYY-MM-DD` (포함). 생략 시 **오늘(KST)** |
-| `to` | | 종료일 `YYYY-MM-DD` (포함). 생략 시 오늘+`SLOT_HORIZON_DAYS`(58) |
+| `to` | | 종료일 `YYYY-MM-DD` (포함). 생략 시 `from`+`SLOT_HORIZON_DAYS`(58) |
+
+달력에 없는 날짜(예: `2026-02-31`)나 최종 `from > to`(예: `to`만 과거로 보냄)는 `400 VALIDATION_FAILED`.
 
 스케줄·CalendarBlock 쓰기 규칙: [OD-10](./OPEN-DECISIONS.md), Slot 동기화: [OD-11](./OPEN-DECISIONS.md) / [ARCHITECTURE.md](./ARCHITECTURE.md) §6.7.
 

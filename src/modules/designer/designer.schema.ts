@@ -161,9 +161,19 @@ const putScheduleExceptionsBodySchema = z.object({
   }),
 });
 
+/** `2026-02-31`처럼 형식만 맞고 달력에 없는 날짜를 거른다 (Date.UTC는 넘친 날을 다음 달로 넘긴다). */
+const isCalendarDate = (value: string): boolean => {
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  );
+};
+
 const ymdDateSchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, { error: 'date는 YYYY-MM-DD 형식이어야 합니다.' });
+  .regex(/^\d{4}-\d{2}-\d{2}$/, { error: 'date는 YYYY-MM-DD 형식이어야 합니다.' })
+  .refine(isCalendarDate, { error: '존재하지 않는 날짜입니다.' });
 
 const scheduleExceptionsQuerySchema = z
   .object({
