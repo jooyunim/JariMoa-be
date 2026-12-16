@@ -85,6 +85,8 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | `ADMIN_INVITE_CREATED` | 201 | admin 초대 발송 |
 | `ADMIN_INVITE_ACCEPTED` | 201 | 초대로 admin 가입 |
 | `DESIGNER_NOT_FOUND` | 404 | 디자이너 없음/삭제됨 |
+| `WEEKLY_SCHEDULES_OK` | 200 | 주간 영업시간 조회 |
+| `SCHEDULE_EXCEPTIONS_OK` | 200 | 스케줄 예외 조회 |
 | `NOTIFICATION_LIST_OK` | 200 | 내 알림 목록 |
 | `NOTIFICATION_READ_OK` | 200 | 알림 읽음 |
 | `NOTIFICATION_READ_ALL_OK` | 200 | 전체 읽음 |
@@ -119,10 +121,25 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 
 | Method | Path | 설명 | 권한 |
 | --- | --- | --- | --- |
-| GET | `/designers` | 리스트 (정렬, 페이지네이션) | Public |
+| GET | `/designers` | 리스트 (cursor 페이지네이션, 닉네임 검색·지역 필터, `totalCount`/`minPrice`) | Public |
 | GET | `/designers/:id` | 상세 (`cancelPolicy` / `cancelBeforeDays` / `cancelNotice` 포함) | Public |
-| POST | `/designers` | 프로필 등록 (본인 User ↔ Designer) | DESIGNER |
-| PATCH | `/designers/:id` | 수정 (닉네임·CancelPolicy) | DESIGNER(본인), ADMIN |
+| POST | `/designers` | 프로필 등록 (본인 User ↔ Designer, 지역 optional) | DESIGNER |
+| PATCH | `/designers/:id` | 부분 수정 (닉네임·지역·CancelPolicy) | DESIGNER(본인), ADMIN |
+
+#### `GET /designers` query
+
+| 파라미터 | 필수 | 설명 |
+| --- | --- | --- |
+| `limit` | O | 페이지 크기 |
+| `cursor` | | 다음 페이지 커서 |
+| `q` | | 닉네임 부분 일치 (case-insensitive) |
+| `regionSido` | | 시/도 exact match (예: `서울특별시`). 코드 allowlist |
+| `regionSigungu` | | 시/군/구 exact match. **`regionSido`와 함께** |
+
+#### `GET /designers` 응답 (목록)
+
+envelope에 `data` / `nextCursor` / `totalCount` (필터 적용 전체 건수).  
+`data[]` 항목은 Designer 공개 필드 + `minPrice` (`Service.price` 중 soft-delete 제외 최저가. 시술 없으면 `null`).
 
 #### `GET /designers/:id` 응답 (취소 정책)
 
@@ -134,6 +151,14 @@ Designer 공개 필드에 포함.
 | `cancelBeforeDays` | `BEFORE_DAYS`일 때 N. 그 외 `null` |
 | `cancelNotice` | 안내 문구. 없으면 `null` |
 
+#### `POST /designers` body
+
+| 필드 | 필수 | 설명 |
+| --- | --- | --- |
+| `nickname` | O | |
+| `regionSido` | | 시/도. `regionSigungu`와 **함께** |
+| `regionSigungu` | | 시/군/구 |
+
 #### `PATCH /designers/:id` body
 
 부분 수정. 아래 중 하나 이상.
@@ -141,19 +166,34 @@ Designer 공개 필드에 포함.
 | 필드 | 필수 | 설명 |
 | --- | --- | --- |
 | `nickname` | | 닉네임 |
+| `regionSido` | | 시/도. `regionSigungu`와 **함께** 보내거나, 둘 다 `null`(지역 해제) |
+| `regionSigungu` | | 시/군/구 |
 | `cancelPolicy` | | 취소 정책 |
 | `cancelBeforeDays` | | `BEFORE_DAYS`로 바꿀 때 필수(현재 값이 없을 때). 다른 정책이면 `null`로 저장 |
 | `cancelNotice` | | 안내 문구. `null`이면 삭제 |
+
+지역 표기는 공식 행정구역명. 카카오맵 연동 없음(FE 셀렉트 → BE 저장). 허용 값: `be/src/lib/regions.ts`.
 | DELETE | `/designers/:id` | soft delete | DESIGNER(본인), ADMIN |
 | GET | `/designers/:id/services` | 시술 리스트 | Public |
 | POST | `/designers/:id/services` | 시술 등록 | DESIGNER(본인) |
 | PATCH | `/services/:id` | 시술 수정 | DESIGNER |
 | DELETE | `/services/:id` | 시술 soft delete | DESIGNER |
+| GET | `/designers/:id/weekly-schedules` | 주간 영업시간 (`weekday` 0=일…6=토, `startTime`/`endTime`=`HH:mm`) | Public |
 | PUT | `/designers/:id/weekly-schedules` | 주간 영업 (Slot 58일 동기화, 단일 트랜잭션) | DESIGNER |
+| GET | `/designers/:id/schedule-exceptions` | 휴무·예외일 (`date`=`YYYY-MM-DD`, 시각=`HH:mm`) | Public |
 | PUT | `/designers/:id/schedule-exceptions` | 특정일 휴무/커스텀 (같은 date upsert, Slot 동기화) | DESIGNER |
 | POST | `/designers/:id/calendar-blocks` | 구간 차단 (`AVAILABLE → BLOCKED`) | DESIGNER(본인) |
 | DELETE | `/designers/:id/calendar-blocks/:blockId` | 차단 해제 (`BLOCKED → AVAILABLE` 또는 영업시간 밖이면 Slot 삭제) | DESIGNER(본인) |
 | GET | `/designers/:id/stats` | 월별 예약 건수 등 | DESIGNER(본인), ADMIN |
+
+#### `GET /designers/:id/schedule-exceptions` query
+
+| 파라미터 | 필수 | 설명 |
+| --- | --- | --- |
+| `from` | | 시작일 `YYYY-MM-DD` (포함). 생략 시 **오늘(KST)** |
+| `to` | | 종료일 `YYYY-MM-DD` (포함). 생략 시 `from`+`SLOT_HORIZON_DAYS`(58) |
+
+달력에 없는 날짜(예: `2026-02-31`)나 최종 `from > to`(예: `to`만 과거로 보냄)는 `400 VALIDATION_FAILED`.
 
 스케줄·CalendarBlock 쓰기 규칙: [OD-10](./OPEN-DECISIONS.md), Slot 동기화: [OD-11](./OPEN-DECISIONS.md) / [ARCHITECTURE.md](./ARCHITECTURE.md) §6.7.
 

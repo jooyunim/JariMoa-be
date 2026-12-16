@@ -46,7 +46,7 @@ const createUser = (data: {
   email: string;
   password: string;
   name: string;
-  nickname?: string;
+  nickname: string;
   phoneNumber?: string | null;
   role: Role;
 }): Promise<UserPublic> =>
@@ -133,6 +133,7 @@ const acceptAdminInvite = async (params: {
         email: params.email,
         password: params.password,
         name: params.name,
+        nickname: params.name,
         phoneNumber: null,
         role: 'ADMIN',
       },

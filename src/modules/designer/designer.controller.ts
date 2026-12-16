@@ -4,6 +4,8 @@ import { AppError } from '../../lib/error';
 import {
   getDesignerListService,
   getDesignerByIdService,
+  getWeeklySchedulesService,
+  getScheduleExceptionsService,
   createDesignerService,
   updateDesignerService,
   deleteDesignerService,
@@ -21,6 +23,7 @@ import {
   parseWithZod,
   putScheduleExceptionsBodySchema,
   putWeeklySchedulesBodySchema,
+  scheduleExceptionsQuerySchema,
   updateDesignerBodySchema,
 } from './designer.schema';
 
@@ -40,14 +43,22 @@ const requireActor = (req: Request): { userId: string; role: Role } => {
 
 const getDesignerList = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { limit, cursor } = parseWithZod(designerListQuerySchema, req.query);
-    const { data, nextCursor } = await getDesignerListService(limit, cursor);
+    const { limit, cursor, q, regionSido, regionSigungu } = parseWithZod(
+      designerListQuerySchema,
+      req.query,
+    );
+    const { data, nextCursor, totalCount } = await getDesignerListService(limit, cursor, {
+      q,
+      regionSido,
+      regionSigungu,
+    });
     res.status(200).json({
       success: true,
       code: 'DESIGNER_LIST_OK',
       message: '디자이너 목록을 불러왔습니다.',
       data,
       nextCursor,
+      totalCount,
     });
   } catch (error) {
     next(error);
@@ -69,11 +80,21 @@ const getDesignerById = async (req: Request, res: Response, next: NextFunction) 
   }
 };
 
+const toRegionFields = (body: { regionSido?: string | null; regionSigungu?: string | null }) => {
+  if (body.regionSido === undefined || body.regionSigungu === undefined) {
+    return undefined;
+  }
+  return {
+    regionSido: body.regionSido,
+    regionSigungu: body.regionSigungu,
+  };
+};
+
 const createDesigner = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = requireUserId(req);
-    const { nickname } = parseWithZod(createDesignerBodySchema, req.body);
-    const data = await createDesignerService(userId, nickname);
+    const body = parseWithZod(createDesignerBodySchema, req.body);
+    const data = await createDesignerService(userId, body.nickname, toRegionFields(body));
     res.status(201).json({
       success: true,
       code: 'DESIGNER_CREATED',
@@ -111,6 +132,37 @@ const deleteDesigner = async (req: Request, res: Response, next: NextFunction) =
       success: true,
       code: 'DESIGNER_DELETED',
       message: '디자이너를 삭제했습니다.',
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const getWeeklySchedules = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { id } = parseWithZod(designerIdParamSchema, req.params);
+    const data = await getWeeklySchedulesService(id);
+    res.status(200).json({
+      success: true,
+      code: 'WEEKLY_SCHEDULES_OK',
+      message: '주간 영업시간을 불러왔습니다.',
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const getScheduleExceptions = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { id } = parseWithZod(designerIdParamSchema, req.params);
+    const query = parseWithZod(scheduleExceptionsQuerySchema, req.query);
+    const data = await getScheduleExceptionsService(id, query);
+    res.status(200).json({
+      success: true,
+      code: 'SCHEDULE_EXCEPTIONS_OK',
+      message: '스케줄 예외를 불러왔습니다.',
       data,
     });
   } catch (error) {
@@ -188,6 +240,8 @@ const removeCalendarBlock = async (req: Request, res: Response, next: NextFuncti
 export {
   getDesignerList,
   getDesignerById,
+  getWeeklySchedules,
+  getScheduleExceptions,
   createDesigner,
   updateDesigner,
   deleteDesigner,

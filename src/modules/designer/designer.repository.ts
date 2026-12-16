@@ -20,25 +20,64 @@ const decodeCursor = (cursor: string): DesignerCursor => {
   return parseWithZod(designerCursorSchema, parsed);
 };
 
-const findDesignerList = async (limit: number, cursor?: string) => {
+type DesignerListFilter = {
+  q?: string;
+  regionSido?: string;
+  regionSigungu?: string;
+};
+
+const buildDesignerListWhere = (filter: DesignerListFilter): Prisma.DesignerWhereInput => ({
+  deletedAt: null,
+  ...(filter.q ? { nickname: { contains: filter.q, mode: 'insensitive' } } : {}),
+  ...(filter.regionSido && { regionSido: filter.regionSido }),
+  ...(filter.regionSigungu && { regionSigungu: filter.regionSigungu }),
+});
+
+type DesignerRegionFields = {
+  regionSido: string | null;
+  regionSigungu: string | null;
+};
+
+const findDesignerList = async (
+  limit: number,
+  cursor?: string,
+  filter: DesignerListFilter = {},
+) => {
   const take = limit + 1;
   const decoded = cursor ? decodeCursor(cursor) : null;
+  const where = buildDesignerListWhere(filter);
 
-  const designers = await prisma.designer.findMany({
-    take,
-    ...(decoded && { cursor: { id: BigInt(decoded.id) }, skip: 1 }),
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    where: { deletedAt: null },
-  });
+  const [designers, totalCount] = await Promise.all([
+    prisma.designer.findMany({
+      take,
+      ...(decoded && { cursor: { id: BigInt(decoded.id) }, skip: 1 }),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      where,
+      include: {
+        services: {
+          where: { deletedAt: null },
+          select: { price: true },
+          orderBy: { price: 'asc' },
+          take: 1,
+        },
+      },
+    }),
+    prisma.designer.count({ where }),
+  ]);
 
   const hasNext = designers.length > limit;
-  const data = hasNext ? designers.slice(0, limit) : designers;
-  const last = data[data.length - 1];
+  const page = hasNext ? designers.slice(0, limit) : designers;
+  const last = page[page.length - 1];
   const nextCursor = hasNext
     ? encodeCursor({ id: String(last.id), createdAt: last.createdAt.toISOString() })
     : null;
 
-  return { data, nextCursor };
+  const data = page.map(({ services, ...designer }) => ({
+    ...designer,
+    minPrice: services[0]?.price ?? null,
+  }));
+
+  return { data, nextCursor, totalCount };
 };
 
 const findDesignerById = async (id: number) =>
@@ -46,7 +85,7 @@ const findDesignerById = async (id: number) =>
     where: { id: BigInt(id) },
   });
 
-const createDesigner = async (userId: string, nickname: string) => {
+const createDesigner = async (userId: string, nickname: string, region?: DesignerRegionFields) => {
   const existing = await prisma.designer.findUnique({ where: { userId } });
   if (existing && !existing.deletedAt) {
     throw new AppError('이미 디자이너 프로필이 있습니다.', 409, 'DESIGNER_ALREADY_EXISTS');
@@ -58,6 +97,10 @@ const createDesigner = async (userId: string, nickname: string) => {
       data: {
         nickname,
         deletedAt: null,
+        ...(region && {
+          regionSido: region.regionSido,
+          regionSigungu: region.regionSigungu,
+        }),
       },
     });
   }
@@ -66,12 +109,18 @@ const createDesigner = async (userId: string, nickname: string) => {
     data: {
       nickname,
       userId,
+      ...(region && {
+        regionSido: region.regionSido,
+        regionSigungu: region.regionSigungu,
+      }),
     },
   });
 };
 
 type UpdateDesignerData = {
   nickname?: string;
+  regionSido?: string | null;
+  regionSigungu?: string | null;
   cancelPolicy?: 'ALWAYS' | 'BEFORE_DAYS' | 'NO_REFUND' | 'MANUAL';
   cancelBeforeDays?: number | null;
   cancelNotice?: string | null;
@@ -369,12 +418,44 @@ const deleteCalendarBlock = async (designerId: number, blockId: number) => {
   });
 };
 
+const findWeeklySchedulesByDesignerId = (designerId: number) =>
+  prisma.weeklySchedule.findMany({
+    where: { designerId: BigInt(designerId) },
+    orderBy: { weekday: 'asc' },
+  });
+
+type ScheduleExceptionDateFilter = {
+  from?: Date;
+  to?: Date;
+};
+
+const findScheduleExceptionsByDesignerId = (
+  designerId: number,
+  filter: ScheduleExceptionDateFilter = {},
+) =>
+  prisma.scheduleException.findMany({
+    where: {
+      designerId: BigInt(designerId),
+      ...(filter.from || filter.to
+        ? {
+            date: {
+              ...(filter.from ? { gte: filter.from } : {}),
+              ...(filter.to ? { lte: filter.to } : {}),
+            },
+          }
+        : {}),
+    },
+    orderBy: { date: 'asc' },
+  });
+
 export {
   findDesignerList,
   findDesignerById,
   createDesigner,
   updateDesigner,
   deleteDesigner,
+  findWeeklySchedulesByDesignerId,
+  findScheduleExceptionsByDesignerId,
   replaceWeeklySchedules,
   upsertScheduleExceptions,
   createCalendarBlock,

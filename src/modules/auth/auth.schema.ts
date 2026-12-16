@@ -24,7 +24,7 @@ const signupBodySchema = z
     password: passwordSchema,
     passwordConfirm: z.string(),
     name: z.string().min(1, { error: '이름을 입력해 주세요.' }),
-    nickname: z.string().min(1).optional(),
+    nickname: z.string().min(1, { error: '닉네임을 입력해 주세요.' }),
     phoneNumber: phoneSchema,
   })
   .refine((data) => data.password === data.passwordConfirm, {

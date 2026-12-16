@@ -1,18 +1,49 @@
 import { z } from 'zod';
 import { AppError } from '../../lib/error';
+import { isValidRegionPair, isValidRegionSido } from '../../lib/regions';
 
 const designerIdSchema = z.coerce
   .number()
   .int({ error: '유효하지 않은 id입니다.' })
   .positive({ error: '유효하지 않은 id입니다.' });
 
-const designerListQuerySchema = z.object({
-  limit: z.coerce
-    .number()
-    .int({ error: 'limit은 1 이상이어야 합니다.' })
-    .positive({ error: 'limit은 1 이상이어야 합니다.' }),
-  cursor: z.string().min(1).optional(),
-});
+const designerListQuerySchema = z
+  .object({
+    limit: z.coerce
+      .number()
+      .int({ error: 'limit은 1 이상이어야 합니다.' })
+      .positive({ error: 'limit은 1 이상이어야 합니다.' }),
+    cursor: z.string().min(1).optional(),
+    q: z.string().trim().min(1).optional(),
+    regionSido: z.string().min(1).optional(),
+    regionSigungu: z.string().min(1).optional(),
+  })
+  .superRefine((query, ctx) => {
+    if (query.regionSigungu && !query.regionSido) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'regionSigungu를 쓰려면 regionSido가 필요합니다.',
+      });
+      return;
+    }
+    if (query.regionSido && !isValidRegionSido(query.regionSido)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: '유효하지 않은 regionSido입니다.',
+      });
+      return;
+    }
+    if (
+      query.regionSido &&
+      query.regionSigungu &&
+      !isValidRegionPair(query.regionSido, query.regionSigungu)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message: '유효하지 않은 지역입니다.',
+      });
+    }
+  });
 
 const designerIdParamSchema = z.object({
   id: designerIdSchema,
@@ -28,11 +59,60 @@ const designerCursorSchema = z.object({
   createdAt: z.iso.datetime({ error: '유효하지 않은 cursor입니다.' }),
 });
 
-const designerProfileBodySchema = z.object({
-  nickname: z
-    .string({ error: 'nickname이 필요합니다.' })
-    .min(1, { error: 'nickname이 필요합니다.' }),
-});
+const regionValueSchema = z.string().min(1, { error: '지역 값이 비어 있습니다.' });
+
+type RegionPairInput = {
+  regionSido?: string | null;
+  regionSigungu?: string | null;
+};
+
+/** regionSido·regionSigungu는 함께 보내거나 둘 다 생략. 둘 다 null이면 지역 해제. 값이 있으면 allowlist 검증. */
+const addRegionPairIssues = (body: RegionPairInput, ctx: z.RefinementCtx): void => {
+  const hasSido = body.regionSido !== undefined;
+  const hasSigungu = body.regionSigungu !== undefined;
+  if (hasSido !== hasSigungu) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'regionSido와 regionSigungu는 함께 보내야 합니다.',
+    });
+    return;
+  }
+  if (!hasSido) {
+    return;
+  }
+  if (body.regionSido === null && body.regionSigungu === null) {
+    return;
+  }
+  const sido = body.regionSido;
+  const sigungu = body.regionSigungu;
+  if (sido === null || sigungu === null || sido === undefined || sigungu === undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'regionSido와 regionSigungu는 함께 보내야 합니다.',
+    });
+    return;
+  }
+  if (!isValidRegionPair(sido, sigungu)) {
+    ctx.addIssue({
+      code: 'custom',
+      message: '유효하지 않은 지역입니다.',
+    });
+  }
+};
+
+const regionPairFields = {
+  regionSido: z.union([regionValueSchema, z.null()]).optional(),
+  regionSigungu: z.union([regionValueSchema, z.null()]).optional(),
+};
+
+const designerProfileBodySchema = z
+  .object({
+    nickname: z
+      .string({ error: 'nickname이 필요합니다.' })
+      .min(1, { error: 'nickname이 필요합니다.' }),
+    ...regionPairFields,
+  })
+  .superRefine(addRegionPairIssues);
 
 const createDesignerBodySchema = designerProfileBodySchema;
 
@@ -43,6 +123,7 @@ const cancelPolicySchema = z.enum(['ALWAYS', 'BEFORE_DAYS', 'NO_REFUND', 'MANUAL
 const updateDesignerBodySchema = z
   .object({
     nickname: z.string().min(1, { error: 'nickname이 필요합니다.' }).optional(),
+    ...regionPairFields,
     cancelPolicy: cancelPolicySchema.optional(),
     cancelBeforeDays: z
       .number()
@@ -59,6 +140,8 @@ const updateDesignerBodySchema = z
   .superRefine((body, ctx) => {
     if (
       body.nickname === undefined &&
+      body.regionSido === undefined &&
+      body.regionSigungu === undefined &&
       body.cancelPolicy === undefined &&
       body.cancelBeforeDays === undefined &&
       body.cancelNotice === undefined
@@ -67,7 +150,9 @@ const updateDesignerBodySchema = z
         code: 'custom',
         message: '수정할 필드가 없습니다.',
       });
+      return;
     }
+    addRegionPairIssues(body, ctx);
   });
 
 const timeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/, {
@@ -126,6 +211,34 @@ const putScheduleExceptionsBodySchema = z.object({
   }),
 });
 
+/** `2026-02-31`처럼 형식만 맞고 달력에 없는 날짜를 거른다 (Date.UTC는 넘친 날을 다음 달로 넘긴다). */
+const isCalendarDate = (value: string): boolean => {
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  );
+};
+
+const ymdDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, { error: 'date는 YYYY-MM-DD 형식이어야 합니다.' })
+  .refine(isCalendarDate, { error: '존재하지 않는 날짜입니다.' });
+
+const scheduleExceptionsQuerySchema = z
+  .object({
+    from: ymdDateSchema.optional(),
+    to: ymdDateSchema.optional(),
+  })
+  .superRefine((query, ctx) => {
+    if (query.from && query.to && query.from > query.to) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'from은 to보다 이후일 수 없습니다.',
+      });
+    }
+  });
+
 const createCalendarBlockBodySchema = z
   .object({
     type: z.enum(['EXTERNAL_BOOKING', 'TIME_OFF', 'ETC']),
@@ -155,6 +268,7 @@ type UpdateDesignerBody = z.infer<typeof updateDesignerBodySchema>;
 type CancelPolicyValue = z.infer<typeof cancelPolicySchema>;
 type PutWeeklySchedulesBody = z.infer<typeof putWeeklySchedulesBodySchema>;
 type PutScheduleExceptionsBody = z.infer<typeof putScheduleExceptionsBodySchema>;
+type ScheduleExceptionsQuery = z.infer<typeof scheduleExceptionsQuerySchema>;
 type CreateCalendarBlockBody = z.infer<typeof createCalendarBlockBodySchema>;
 
 export {
@@ -168,6 +282,7 @@ export {
   cancelPolicySchema,
   putWeeklySchedulesBodySchema,
   putScheduleExceptionsBodySchema,
+  scheduleExceptionsQuerySchema,
   createCalendarBlockBodySchema,
   parseWithZod,
 };
@@ -181,5 +296,6 @@ export type {
   CancelPolicyValue,
   PutWeeklySchedulesBody,
   PutScheduleExceptionsBody,
+  ScheduleExceptionsQuery,
   CreateCalendarBlockBody,
 };

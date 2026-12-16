@@ -7,11 +7,21 @@ import type {
 } from '@prisma/client';
 import { AppError } from '../../lib/error';
 import {
+  addKstDays,
+  getKstYmd,
+  kstYmdToDateOnly,
+  parseDateOnlyToKstYmd,
+  SLOT_HORIZON_DAYS,
+} from '../../lib/kst';
+import { formatTimeOfDay, timeDateToParts } from '../../lib/time-of-day';
+import {
   findDesignerList,
   findDesignerById,
   createDesigner,
   updateDesigner,
   deleteDesigner,
+  findWeeklySchedulesByDesignerId,
+  findScheduleExceptionsByDesignerId,
   replaceWeeklySchedules,
   upsertScheduleExceptions,
   createCalendarBlock,
@@ -22,6 +32,7 @@ import type {
   PutScheduleExceptionsBody,
   PutWeeklySchedulesBody,
   UpdateDesignerBody,
+  ScheduleExceptionsQuery,
 } from './designer.schema';
 
 type Actor = {
@@ -29,16 +40,27 @@ type Actor = {
   role: Role;
 };
 
-type PublicDesigner = Omit<Designer, 'id'> & { id: string };
-
-type PublicWeeklySchedule = Omit<WeeklySchedule, 'id' | 'designerId'> & {
+type PublicDesigner = Omit<Designer, 'id'> & {
   id: string;
-  designerId: string;
+  minPrice: number | null;
 };
 
-type PublicScheduleException = Omit<ScheduleException, 'id' | 'designerId'> & {
+type PublicWeeklySchedule = {
   id: string;
   designerId: string;
+  weekday: number;
+  startTime: string;
+  endTime: string;
+};
+
+type PublicScheduleException = {
+  id: string;
+  designerId: string;
+  date: string;
+  type: ScheduleException['type'];
+  startTime: string | null;
+  endTime: string | null;
+  memo: string | null;
 };
 
 type PublicCalendarBlock = Omit<CalendarBlock, 'id' | 'designerId'> & {
@@ -46,21 +68,46 @@ type PublicCalendarBlock = Omit<CalendarBlock, 'id' | 'designerId'> & {
   designerId: string;
 };
 
-const toPublicDesigner = (designer: Designer): PublicDesigner => ({
+const formatStoredTime = (value: Date): string => {
+  const parts = timeDateToParts(value);
+  return formatTimeOfDay(parts.hour, parts.minute);
+};
+
+const formatDateOnly = (value: Date): string => {
+  const ymd = parseDateOnlyToKstYmd(value);
+  return `${String(ymd.year).padStart(4, '0')}-${String(ymd.month).padStart(2, '0')}-${String(ymd.day).padStart(2, '0')}`;
+};
+
+const parseYmdParam = (value: string): Date => {
+  const [y, m, d] = value.split('-').map(Number);
+  if (!y || !m || !d) {
+    throw new AppError('date는 YYYY-MM-DD 형식이어야 합니다.', 400, 'VALIDATION_FAILED');
+  }
+  return kstYmdToDateOnly(y, m, d);
+};
+
+const toPublicDesigner = (designer: Designer, minPrice: number | null = null): PublicDesigner => ({
   ...designer,
   id: designer.id.toString(),
+  minPrice,
 });
 
 const toPublicWeeklySchedule = (row: WeeklySchedule): PublicWeeklySchedule => ({
-  ...row,
   id: row.id.toString(),
   designerId: row.designerId.toString(),
+  weekday: row.weekday,
+  startTime: formatStoredTime(row.startTime),
+  endTime: formatStoredTime(row.endTime),
 });
 
 const toPublicScheduleException = (row: ScheduleException): PublicScheduleException => ({
-  ...row,
   id: row.id.toString(),
   designerId: row.designerId.toString(),
+  date: formatDateOnly(row.date),
+  type: row.type,
+  startTime: row.startTime ? formatStoredTime(row.startTime) : null,
+  endTime: row.endTime ? formatStoredTime(row.endTime) : null,
+  memo: row.memo,
 });
 
 const toPublicCalendarBlock = (row: CalendarBlock): PublicCalendarBlock => ({
@@ -69,28 +116,73 @@ const toPublicCalendarBlock = (row: CalendarBlock): PublicCalendarBlock => ({
   designerId: row.designerId.toString(),
 });
 
-const getDesignerListService = async (limit: number, cursor?: string) => {
-  const { data, nextCursor } = await findDesignerList(limit, cursor);
-  return {
-    data: data.map(toPublicDesigner),
-    nextCursor,
-  };
-};
-
-const getDesignerByIdService = async (id: number) => {
-  const designer = await findDesignerById(id);
-  if (!designer || designer.deletedAt) {
-    throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
-  }
-
-  return toPublicDesigner(designer);
-};
-
-const assertDesignerOwnedByUser = async (designerId: number, userId: string) => {
+const assertDesignerReadable = async (designerId: number) => {
   const designer = await findDesignerById(designerId);
   if (!designer || designer.deletedAt) {
     throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
   }
+  return designer;
+};
+
+type DesignerListFilter = {
+  q?: string;
+  regionSido?: string;
+  regionSigungu?: string;
+};
+
+type DesignerRegionFields = {
+  regionSido: string | null;
+  regionSigungu: string | null;
+};
+
+const getDesignerListService = async (
+  limit: number,
+  cursor?: string,
+  filter: DesignerListFilter = {},
+) => {
+  const { data, nextCursor, totalCount } = await findDesignerList(limit, cursor, filter);
+  return {
+    data: data.map(({ minPrice, ...designer }) => toPublicDesigner(designer, minPrice)),
+    nextCursor,
+    totalCount,
+  };
+};
+
+const getDesignerByIdService = async (id: number) => {
+  const designer = await assertDesignerReadable(id);
+  return toPublicDesigner(designer);
+};
+
+const getWeeklySchedulesService = async (designerId: number) => {
+  await assertDesignerReadable(designerId);
+  const rows = await findWeeklySchedulesByDesignerId(designerId);
+  return rows.map(toPublicWeeklySchedule);
+};
+
+const getScheduleExceptionsService = async (
+  designerId: number,
+  query: ScheduleExceptionsQuery = {},
+) => {
+  await assertDesignerReadable(designerId);
+
+  const today = getKstYmd(new Date());
+  const todayDateOnly = kstYmdToDateOnly(today.year, today.month, today.day);
+
+  // 한쪽만 오면 빠진 쪽을 보낸 값 기준으로 채운다 (to = from + 58일).
+  const from = query.from ? parseYmdParam(query.from) : todayDateOnly;
+  const to = query.to ? parseYmdParam(query.to) : addKstDays(from, SLOT_HORIZON_DAYS);
+
+  // `to`만 보냈는데 오늘보다 이전이면 빈 결과 대신 400으로 알린다.
+  if (from.getTime() > to.getTime()) {
+    throw new AppError('from은 to보다 이후일 수 없습니다.', 400, 'VALIDATION_FAILED');
+  }
+
+  const rows = await findScheduleExceptionsByDesignerId(designerId, { from, to });
+  return rows.map(toPublicScheduleException);
+};
+
+const assertDesignerOwnedByUser = async (designerId: number, userId: string) => {
+  const designer = await assertDesignerReadable(designerId);
   if (designer.userId !== userId) {
     throw new AppError('권한이 없습니다.', 403, 'FORBIDDEN');
   }
@@ -98,10 +190,7 @@ const assertDesignerOwnedByUser = async (designerId: number, userId: string) => 
 };
 
 const assertDesignerWritableByActor = async (designerId: number, actor: Actor) => {
-  const designer = await findDesignerById(designerId);
-  if (!designer || designer.deletedAt) {
-    throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
-  }
+  const designer = await assertDesignerReadable(designerId);
   if (actor.role === 'ADMIN') {
     return designer;
   }
@@ -111,8 +200,12 @@ const assertDesignerWritableByActor = async (designerId: number, actor: Actor) =
   return designer;
 };
 
-const createDesignerService = async (userId: string, nickname: string) => {
-  const designer = await createDesigner(userId, nickname);
+const createDesignerService = async (
+  userId: string,
+  nickname: string,
+  region?: DesignerRegionFields,
+) => {
+  const designer = await createDesigner(userId, nickname, region);
   return toPublicDesigner(designer);
 };
 
@@ -122,6 +215,8 @@ const updateDesignerService = async (id: number, actor: Actor, body: UpdateDesig
   const nextPolicy = body.cancelPolicy ?? current.cancelPolicy;
   const data: {
     nickname?: string;
+    regionSido?: string | null;
+    regionSigungu?: string | null;
     cancelPolicy?: UpdateDesignerBody['cancelPolicy'];
     cancelBeforeDays?: number | null;
     cancelNotice?: string | null;
@@ -129,6 +224,12 @@ const updateDesignerService = async (id: number, actor: Actor, body: UpdateDesig
 
   if (body.nickname !== undefined) {
     data.nickname = body.nickname;
+  }
+
+  // 지역은 쌍으로만 온다(스키마 검증). 둘 다 null이면 지역 해제.
+  if (body.regionSido !== undefined && body.regionSigungu !== undefined) {
+    data.regionSido = body.regionSido;
+    data.regionSigungu = body.regionSigungu;
   }
 
   if (
@@ -221,6 +322,8 @@ const deleteCalendarBlockService = async (designerId: number, blockId: number, u
 export {
   getDesignerListService,
   getDesignerByIdService,
+  getWeeklySchedulesService,
+  getScheduleExceptionsService,
   createDesignerService,
   updateDesignerService,
   deleteDesignerService,

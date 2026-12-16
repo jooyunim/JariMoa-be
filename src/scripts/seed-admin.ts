@@ -29,6 +29,7 @@ const seedAdmin = async () => {
       email,
       password: passwordHash,
       name,
+      nickname: name,
       phoneNumber: null,
       role: 'ADMIN',
     },
