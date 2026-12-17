@@ -117,9 +117,9 @@
 | 점유 | `RESERVED` + later `PENDING` · `CANCELED`/soft delete 비점유 · 완료/노쇼 목록 제외 |
 | 스케줄 | Exception이 weekly 덮어씀 · Block 추가 차단 · 구간 전체 |
 | TZ | timestamptz=절대시각(UTC). 영업 Time은 KST 명시 변환. 서버 now |
-| `DESIGNER_NOT_AVAILABLE` | 없음·삭제·INACTIVE **통합**(고객 API). 세분은 어드민 later |
+| `DESIGNER_NOT_AVAILABLE` | 없음·삭제·INACTIVE·정지·탈퇴 **통합**(고객 API). 세분은 어드민 later |
 | 소유 | 앱 검증 + DB 복합 FK `(serviceId, designerId) → Service(id, designerId)` |
-| 탈퇴·정지×생성 | 미정 (생성 검증 미포함) |
+| 탈퇴·정지×생성 | 디자이너가 정지·탈퇴면 생성 거절 (`DESIGNER_NOT_AVAILABLE`) → [OD-15](#od-15-디자이너-노출-상태-inactive정지탈퇴) |
 | 동시성 원자적 방지 | **→ [OD-11](#od-11-예약-동시성-제어-slot--낙관적-락)** |
 
 상태: **확정 (검증 규칙) / 탈퇴·정지는 미결·later / 동시성은 OD-11**
@@ -298,3 +298,33 @@ Slot 동기화·스케줄↔예약: [OD-11](#od-11-예약-동시성-제어-slot-
 
 상태: **확정**
 
+---
+
+## OD-15. 디자이너 노출 상태 (INACTIVE·정지·탈퇴)
+
+`Designer.status`의 `INACTIVE` 의미와, 고객 화면에서 숨길 디자이너 기준을 정한다.
+
+| 상태 | 바꾸는 사람 | 고객 목록·상세 | 새 예약 | 관리자 회원 목록 |
+| --- | --- | --- | --- | --- |
+| `ACTIVE` | 기본값 | 노출 | 가능 | 노출 |
+| `INACTIVE` | **디자이너 본인** (활동 중지·예약 받지 않음) | 숨김 | 거절 | 노출 |
+| 정지 (User `suspendedAt`) | **관리자** | 숨김 | 거절 | **노출** (정지 표시) |
+| 탈퇴 (Designer 또는 User `deletedAt`) | 본인 | 숨김 | 거절 | 미정 |
+
+| 항목 | 확정 |
+| --- | --- |
+| 관리자 조치 | 디자이너 프로필만 내리는 별도 상태는 두지 않고 **User 정지**를 쓴다 (본인이 스스로 해제할 수 없음) |
+| 고객 공개 조회 | `GET /designers` 목록·`totalCount`에서 제외. 상세·시술·영업시간·예외일 조회는 `404 DESIGNER_NOT_FOUND` (없는 디자이너와 구분하지 않음) |
+| 예약 생성 | `404 DESIGNER_NOT_AVAILABLE` |
+| 본인 관리 API | `INACTIVE`여도 본인은 프로필·스케줄 관리 가능 (정지·탈퇴는 로그인 단계에서 차단) |
+| `INACTIVE` 전환 시 기존 예약 | 유지. 새 예약만 막는다 |
+
+미결:
+
+- 디자이너 본인이 `INACTIVE`를 켜고 끄는 API·화면 (미구현)
+- `INACTIVE` 디자이너의 기존 예약을 고객이 시간 변경(`PATCH /reservations/:id`)할 수 있는지
+- 관리자 회원 목록에 탈퇴 회원 노출 여부, 정지 시 진행 중 예약 처리([OD-1](#od-1-admin-정지-시-진행-중-예약))
+
+반영: [API_SPEC.md](./API_SPEC.md) Designer·에러 코드·Admin, [DATABASE.md](./DATABASE.md) Designer.
+
+상태: **확정 (노출·예약 기준) / 상태 전환 API·변경 허용 범위는 미결**

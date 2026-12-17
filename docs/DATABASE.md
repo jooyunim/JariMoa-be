@@ -90,7 +90,7 @@ User (CLIENT | DESIGNER | ADMIN)
 | regionSido | String? | | 시/도 (예: `서울특별시`). Prisma enum 없음. 허용 값은 코드 allowlist (`src/lib/regions.ts`) |
 | regionSigungu | String? | | 시/군/구 (예: `강남구`). `regionSido`와 쌍. 인덱스 `(regionSido, regionSigungu)` |
 | address | String? | | 상세 주소 (표시용) |
-| status | DesignerStatus | default ACTIVE | `ACTIVE` \| `INACTIVE` |
+| status | DesignerStatus | default ACTIVE | `ACTIVE` \| `INACTIVE`. `INACTIVE` = 디자이너 본인이 켜는 활동 중지(예약 받지 않음). 관리자 조치는 User 정지 — [OD-15](./OPEN-DECISIONS.md) |
 | cancelPolicy | CancelPolicy | default ALWAYS | `ALWAYS` \| `BEFORE_DAYS` \| `NO_REFUND` \| `MANUAL` — [REQUIREMENTS.md](./REQUIREMENTS.md) §8, [OD-4](./OPEN-DECISIONS.md) |
 | cancelBeforeDays | Int? | | `BEFORE_DAYS`일 때 시작 N일 전 기준. 그 외 null |
 | cancelNotice | String? | | 취소 안내 문구 (특히 `MANUAL`) |
