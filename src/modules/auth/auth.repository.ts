@@ -83,6 +83,19 @@ const revokeRefreshSession = (id: string): Promise<RefreshSession> =>
     data: { revokedAt: new Date() },
   });
 
+/** 새 세션 생성과 기존 세션 폐기(후속 id 기록)를 한 트랜잭션으로 처리한다. */
+const rotateRefreshSession = (
+  previousId: string,
+  next: { id: string; userId: string; tokenHash: string; expiresAt: Date },
+): Promise<[RefreshSession, RefreshSession]> =>
+  prisma.$transaction([
+    prisma.refreshSession.create({ data: next }),
+    prisma.refreshSession.update({
+      where: { id: previousId },
+      data: { revokedAt: new Date(), replacedById: next.id },
+    }),
+  ]);
+
 const revokeAllRefreshSessionsForUser = (userId: string): Promise<Prisma.BatchPayload> =>
   prisma.refreshSession.updateMany({
     where: { userId, revokedAt: null },
@@ -156,6 +169,7 @@ export {
   createRefreshSession,
   findRefreshSessionById,
   revokeRefreshSession,
+  rotateRefreshSession,
   revokeAllRefreshSessionsForUser,
   findPendingAdminInviteByEmail,
   findAdminInviteByTokenHash,

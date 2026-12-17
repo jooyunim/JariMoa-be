@@ -105,8 +105,8 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | --- | --- | --- | --- |
 | POST | `/auth/signup` | body `role: CLIENT\|DESIGNER` + 역할별 필드. ADMIN 거부 | Public |
 | POST | `/auth/login` | 로그인 → Cookie. deleted/suspended 거부 | Public |
-| POST | `/auth/logout` | RefreshSession revoke + 쿠키 삭제 | AUTH |
-| POST | `/auth/refresh` | refresh 로테이션 + access 재발급 (refresh cookie) | Public (refresh cookie) |
+| POST | `/auth/logout` | RefreshSession revoke + 쿠키(`session_hint` 포함) 삭제 | AUTH |
+| POST | `/auth/refresh` | refresh 로테이션 + access 재발급 (refresh cookie). 로테이션 직후 10초는 이전 refresh도 허용 ([OD-12](./OPEN-DECISIONS.md)) | Public (refresh cookie) |
 | GET | `/auth/me` | 현재 사용자 (password 제외) | AUTH |
 | POST | `/auth/admin/invites` | admin 초대 (Resend, 미설정 시 로그) | ADMIN |
 | POST | `/auth/admin/invites/accept` | body: token, email, password, passwordConfirm, name | Public |

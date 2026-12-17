@@ -62,6 +62,7 @@ User (CLIENT | DESIGNER | ADMIN)
 | tokenHash | String | unique | refresh JWT의 SHA-256 |
 | expiresAt | Timestamptz | | |
 | revokedAt | Timestamptz? | | 로그아웃·로테이션·탈퇴 |
+| replacedById | Uuid? | | 로테이션으로 폐기될 때 이어받은 새 세션 id. 로그아웃·전체 폐기는 null. 동시 갱신 유예 판단 ([OD-12](./OPEN-DECISIONS.md)) |
 | createdAt | Timestamptz | | |
 
 ### AdminInvite
