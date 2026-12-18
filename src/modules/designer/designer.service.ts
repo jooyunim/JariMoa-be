@@ -17,6 +17,7 @@ import { formatTimeOfDay, timeDateToParts } from '../../lib/time-of-day';
 import {
   findDesignerList,
   findDesignerById,
+  findPublicDesignerById,
   createDesigner,
   updateDesigner,
   deleteDesigner,
@@ -128,6 +129,15 @@ const assertDesignerReadable = async (designerId: number) => {
   return designer;
 };
 
+/** 고객 공개 조회. 활동 중지·정지·탈퇴도 없는 디자이너와 같은 404로 응답한다. */
+const assertDesignerPublic = async (designerId: number) => {
+  const designer = await findPublicDesignerById(designerId);
+  if (!designer) {
+    throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
+  }
+  return designer;
+};
+
 type DesignerListFilter = {
   q?: string;
   regionSido?: string;
@@ -153,12 +163,12 @@ const getDesignerListService = async (
 };
 
 const getDesignerByIdService = async (id: number) => {
-  const designer = await assertDesignerReadable(id);
+  const designer = await assertDesignerPublic(id);
   return toPublicDesigner(designer);
 };
 
 const getWeeklySchedulesService = async (designerId: number) => {
-  await assertDesignerReadable(designerId);
+  await assertDesignerPublic(designerId);
   const rows = await findWeeklySchedulesByDesignerId(designerId);
   return rows.map(toPublicWeeklySchedule);
 };
@@ -167,7 +177,7 @@ const getScheduleExceptionsService = async (
   designerId: number,
   query: ScheduleExceptionsQuery = {},
 ) => {
-  await assertDesignerReadable(designerId);
+  await assertDesignerPublic(designerId);
 
   const today = getKstYmd(new Date());
   const todayDateOnly = kstYmdToDateOnly(today.year, today.month, today.day);

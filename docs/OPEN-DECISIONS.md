@@ -11,9 +11,10 @@
 | --- | --- |
 | A | 로그인 차단만. 기존 RESERVED는 유지 (designer/시스템이 별도 처리) |
 | B | 정지와 동시에 해당 user의 PENDING/RESERVED 전부 CANCELED + 슬롯 해제 + 알림 |
-| **권장** | **B (CLIENT)**. DESIGNER 정지는 본인 예약 처리 정책 추가 논의 |
+| **권장** | **B (CLIENT)** |
+| **DESIGNER 정지** | **확정: B와 같은 방식** — 시작 전 `RESERVED` 일괄 취소 + 슬롯 해제 + 고객 알림 → [OD-15](#od-15-디자이너-노출-상태-inactive정지탈퇴) |
 
-상태: **미결**
+상태: **DESIGNER 확정 (OD-15) / CLIENT 미결**
 
 ---
 
@@ -117,9 +118,9 @@
 | 점유 | `RESERVED` + later `PENDING` · `CANCELED`/soft delete 비점유 · 완료/노쇼 목록 제외 |
 | 스케줄 | Exception이 weekly 덮어씀 · Block 추가 차단 · 구간 전체 |
 | TZ | timestamptz=절대시각(UTC). 영업 Time은 KST 명시 변환. 서버 now |
-| `DESIGNER_NOT_AVAILABLE` | 없음·삭제·INACTIVE **통합**(고객 API). 세분은 어드민 later |
+| `DESIGNER_NOT_AVAILABLE` | 없음·삭제·INACTIVE·정지·탈퇴 **통합**(고객 API). 세분은 어드민 later |
 | 소유 | 앱 검증 + DB 복합 FK `(serviceId, designerId) → Service(id, designerId)` |
-| 탈퇴·정지×생성 | 미정 (생성 검증 미포함) |
+| 탈퇴·정지×생성 | 디자이너가 정지·탈퇴면 생성 거절 (`DESIGNER_NOT_AVAILABLE`) → [OD-15](#od-15-디자이너-노출-상태-inactive정지탈퇴) |
 | 동시성 원자적 방지 | **→ [OD-11](#od-11-예약-동시성-제어-slot--낙관적-락)** |
 
 상태: **확정 (검증 규칙) / 탈퇴·정지는 미결·later / 동시성은 OD-11**
@@ -299,3 +300,46 @@ Slot 동기화·스케줄↔예약: [OD-11](#od-11-예약-동시성-제어-slot-
 
 상태: **확정**
 
+---
+
+## OD-15. 디자이너 노출 상태 (INACTIVE·정지·탈퇴)
+
+`Designer.status`의 `INACTIVE` 의미와, 고객 화면에서 숨길 디자이너 기준을 정한다.
+
+| 상태 | 바꾸는 사람 | 고객 목록·상세 | 새 예약 | 관리자 회원 목록 |
+| --- | --- | --- | --- | --- |
+| `ACTIVE` | 기본값 | 노출 | 가능 | 노출 |
+| `INACTIVE` | **디자이너 본인** (활동 중지·예약 받지 않음) | 숨김 | 거절 | 노출 |
+| 정지 (User `suspendedAt`) | **관리자** | 숨김 | 거절 | **노출** (정지 표시) |
+| 탈퇴 (Designer 또는 User `deletedAt`) | 본인 | 숨김 | 거절 | 미정 |
+
+| 항목 | 확정 |
+| --- | --- |
+| 관리자 조치 | 디자이너 프로필만 내리는 별도 상태는 두지 않고 **User 정지**를 쓴다 (본인이 스스로 해제할 수 없음) |
+| 고객 공개 조회 | `GET /designers` 목록·`totalCount`에서 제외. 상세·시술·영업시간·예외일 조회는 `404 DESIGNER_NOT_FOUND` (없는 디자이너와 구분하지 않음) |
+| 예약 생성 | `404 DESIGNER_NOT_AVAILABLE` |
+| 본인 관리 API | `INACTIVE`여도 본인은 프로필·스케줄 관리 가능 (정지·탈퇴는 로그인 단계에서 차단) |
+
+### `INACTIVE` 전환·디자이너 정지 시 기존 예약
+
+둘 다 "더 이상 예약을 받지 않음"이므로 같은 규칙을 적용한다. 상태 변경과 아래 처리는 **한 트랜잭션**.
+
+| 항목 | 확정 |
+| --- | --- |
+| 취소 대상 | `startAt`이 **현재 이후**인 `RESERVED` (later `PENDING` 포함). 이미 시작·종료된 예약은 그대로 두고 완료/노쇼로 처리 |
+| 처리 | `CANCELED` + 슬롯 해제 + 상태 이력(디자이너 측 취소, 사유: 활동 중지 / 정지) + 고객 취소 알림 |
+| 취소 정책 | 적용하지 않음 (고객 귀책 없는 취소). 환불은 결제 도입 시(later) |
+| 디자이너 확인 (`INACTIVE`) | 토글 전 "예약 N건이 취소됩니다" 확인 후 진행 |
+| 되돌리기 | `ACTIVE`로 다시 바꾸거나 정지를 해제해도 취소된 예약은 복구하지 않는다 |
+| 동시성 | 전환 중 들어오는 예약 생성이 새어 들어오지 않게 막는다 (예: 디자이너 행 잠금). 방식은 구현 시 결정 |
+
+미결:
+
+- 디자이너 본인이 `INACTIVE`를 켜고 끄는 API·화면, 관리자 정지 API (미구현 — 위 취소 처리는 이 API와 함께 구현)
+  - 토글 API와 함께 **본인 프로필 조회 API**(예: `GET /designers/me`)도 필요하다. 현재 FE `/studio/schedule`은 본인 취소 정책을 공개 `GET /designers/:id`로 읽어, `INACTIVE`가 되면 404가 난다
+- 관리자 회원 목록에 탈퇴 회원 노출 여부
+- CLIENT 정지 시 진행 중 예약 처리 ([OD-1](#od-1-admin-정지-시-진행-중-예약))
+
+반영: [API_SPEC.md](./API_SPEC.md) Designer·에러 코드·Admin, [DATABASE.md](./DATABASE.md) Designer.
+
+상태: **확정 (노출·예약 기준, 전환 시 기존 예약 취소) / 전환·정지 API는 미구현**
