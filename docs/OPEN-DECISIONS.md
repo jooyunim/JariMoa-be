@@ -335,6 +335,7 @@ Slot 동기화·스케줄↔예약: [OD-11](#od-11-예약-동시성-제어-slot-
 미결:
 
 - 디자이너 본인이 `INACTIVE`를 켜고 끄는 API·화면, 관리자 정지 API (미구현 — 위 취소 처리는 이 API와 함께 구현)
+  - 토글 API와 함께 **본인 프로필 조회 API**(예: `GET /designers/me`)도 필요하다. 현재 FE `/studio/schedule`은 본인 취소 정책을 공개 `GET /designers/:id`로 읽어, `INACTIVE`가 되면 404가 난다
 - 관리자 회원 목록에 탈퇴 회원 노출 여부
 - CLIENT 정지 시 진행 중 예약 처리 ([OD-1](#od-1-admin-정지-시-진행-중-예약))
 
