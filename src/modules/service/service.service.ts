@@ -8,6 +8,7 @@ import {
   softDeleteService,
   updateService,
 } from './service.repository';
+import { findPublicDesignerById } from '../designer/designer.repository';
 import type { CreateServiceBody, UpdateServiceBody } from './service.schema';
 
 type PublicService = Omit<Service, 'id' | 'designerId'> & {
@@ -38,7 +39,10 @@ const assertDesignerOwnedByUser = async (designerId: number, userId: string) => 
 };
 
 const listServicesByDesignerService = async (designerId: number) => {
-  await assertDesignerExists(designerId);
+  // 고객 공개 조회: 활동 중지·정지·탈퇴 디자이너는 없는 디자이너와 같은 404 ([OD-15](docs/OPEN-DECISIONS.md))
+  if (!(await findPublicDesignerById(designerId))) {
+    throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
+  }
   const rows = await findServicesByDesignerId(designerId);
   return rows.map(toPublicService);
 };

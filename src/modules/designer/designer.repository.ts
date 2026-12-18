@@ -4,6 +4,7 @@ import { isInstantInBusinessHours, syncSlotsForDesigner } from '../../lib/slot-s
 import { assertHalfOpenRange, assertThirtyMinuteGrid } from '../../lib/slot-grid';
 import { AppError } from '../../lib/error';
 import { kstYmdToDateOnly } from '../../lib/kst';
+import { publicDesignerWhere } from '../../lib/designer-visibility';
 import { parseTimeOfDay, timePartsToDate } from '../../lib/time-of-day';
 import { designerCursorSchema, parseWithZod, type DesignerCursor } from './designer.schema';
 
@@ -27,7 +28,7 @@ type DesignerListFilter = {
 };
 
 const buildDesignerListWhere = (filter: DesignerListFilter): Prisma.DesignerWhereInput => ({
-  deletedAt: null,
+  ...publicDesignerWhere,
   ...(filter.q ? { nickname: { contains: filter.q, mode: 'insensitive' } } : {}),
   ...(filter.regionSido && { regionSido: filter.regionSido }),
   ...(filter.regionSigungu && { regionSigungu: filter.regionSigungu }),
@@ -83,6 +84,12 @@ const findDesignerList = async (
 const findDesignerById = async (id: number) =>
   prisma.designer.findUnique({
     where: { id: BigInt(id) },
+  });
+
+/** 고객 조회·예약용. 조건(`publicDesignerWhere`)에 맞지 않으면 null. */
+const findPublicDesignerById = async (id: number) =>
+  prisma.designer.findFirst({
+    where: { id: BigInt(id), ...publicDesignerWhere },
   });
 
 const createDesigner = async (userId: string, nickname: string, region?: DesignerRegionFields) => {
@@ -451,6 +458,7 @@ const findScheduleExceptionsByDesignerId = (
 export {
   findDesignerList,
   findDesignerById,
+  findPublicDesignerById,
   createDesigner,
   updateDesigner,
   deleteDesigner,

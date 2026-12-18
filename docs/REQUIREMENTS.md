@@ -92,7 +92,8 @@ deletedAt   = now
 - **재가입 불가** (동일 이메일/휴대전화 차단)
 - 안내: “정지된 계정입니다.”
 
-**미결 (Open):** 정지 시 진행 중 예약을 전부 취소할지, 로그인 차단만 할지 → [OPEN-DECISIONS.md](./OPEN-DECISIONS.md)
+**디자이너 정지:** 시작 전 예약을 일괄 취소하고 고객에게 알린다 → [OPEN-DECISIONS.md](./OPEN-DECISIONS.md) OD-15  
+**미결 (Open):** 고객(CLIENT) 정지 시 진행 중 예약을 전부 취소할지, 로그인 차단만 할지 → [OPEN-DECISIONS.md](./OPEN-DECISIONS.md) OD-1
 
 **디자이너·프로필 승인/거부:** **없음** (가입·프로필 등록 후 바로 운영 가능)
 

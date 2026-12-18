@@ -84,7 +84,7 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | `ME_OK` | 200 | 현재 사용자 |
 | `ADMIN_INVITE_CREATED` | 201 | admin 초대 발송 |
 | `ADMIN_INVITE_ACCEPTED` | 201 | 초대로 admin 가입 |
-| `DESIGNER_NOT_FOUND` | 404 | 디자이너 없음/삭제됨 |
+| `DESIGNER_NOT_FOUND` | 404 | 디자이너 없음/삭제됨. 고객 공개 조회(상세·시술·영업시간·예외일)에서는 `INACTIVE`·정지·탈퇴도 같은 코드 ([OD-15](./OPEN-DECISIONS.md)) |
 | `WEEKLY_SCHEDULES_OK` | 200 | 주간 영업시간 조회 |
 | `SCHEDULE_EXCEPTIONS_OK` | 200 | 스케줄 예외 조회 |
 | `NOTIFICATION_LIST_OK` | 200 | 내 알림 목록 |
@@ -121,7 +121,7 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 
 | Method | Path | 설명 | 권한 |
 | --- | --- | --- | --- |
-| GET | `/designers` | 리스트 (cursor 페이지네이션, 닉네임 검색·지역 필터, `totalCount`/`minPrice`) | Public |
+| GET | `/designers` | 리스트 (cursor 페이지네이션, 닉네임 검색·지역 필터, `totalCount`/`minPrice`). `ACTIVE`이고 정지·탈퇴가 아닌 디자이너만 ([OD-15](./OPEN-DECISIONS.md)) | Public |
 | GET | `/designers/:id` | 상세 (`cancelPolicy` / `cancelBeforeDays` / `cancelNotice` 포함) | Public |
 | POST | `/designers` | 프로필 등록 (본인 User ↔ Designer, 지역 optional) | DESIGNER |
 | PATCH | `/designers/:id` | 부분 수정 (닉네임·지역·CancelPolicy) | DESIGNER(본인), ADMIN |
@@ -240,7 +240,7 @@ CancelPolicy 검증은 later.
 | `VALIDATION_FAILED` | 400 | Zod·형식 (30분 단위 시작 시각, duration 30분 배수 등) |
 | `RESERVATION_TOO_LATE` | 400 | 과거 `startAt` 또는 시작 30분 전 마감 위반 (딱 30분 전은 허용) |
 | `RESERVATION_OUT_OF_RANGE` | 400 | 예약 가능 범위(D+0~D+55) 밖 |
-| `DESIGNER_NOT_AVAILABLE` | 404 | 디자이너 없음·삭제·`INACTIVE` 등 예약 불가. **의도적으로 통합** — 고객 API에서 존재 여부/비활성을 구분하지 않음 (노출 최소화·FE 단순화). 어드민·본인 API에서 세분이 필요하면 그때 분리 검토 |
+| `DESIGNER_NOT_AVAILABLE` | 404 | 디자이너 없음·삭제·`INACTIVE`·정지(User `suspendedAt`)·탈퇴 등 예약 불가 ([OD-15](./OPEN-DECISIONS.md)). **의도적으로 통합** — 고객 API에서 존재 여부/비활성을 구분하지 않음 (노출 최소화·FE 단순화). 어드민·본인 API에서 세분이 필요하면 그때 분리 검토 |
 | `SERVICE_NOT_FOUND` | 404 | 시술 없음·삭제 |
 | `SERVICE_DESIGNER_MISMATCH` | 400 | 시술이 해당 디자이너 소유가 아님 |
 | `OUTSIDE_BUSINESS_HOURS` | 400 | 영업시간·예외·CalendarBlock 밖 |
@@ -282,7 +282,7 @@ CancelPolicy 검증은 later.
 
 | Method | Path | 설명 | 권한 |
 | --- | --- | --- | --- |
-| GET | `/admin/users` | CLIENT/DESIGNER 리스트 | ADMIN |
+| GET | `/admin/users` | CLIENT/DESIGNER 리스트. 정지 회원도 포함 (정지 여부 표시) — [OD-15](./OPEN-DECISIONS.md) | ADMIN |
 | POST | `/admin/users/:id/suspend` | 정지 | ADMIN |
 | POST | `/admin/users/:id/unsuspend` | 해제 | ADMIN |
 

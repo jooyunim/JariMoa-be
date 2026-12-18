@@ -10,6 +10,7 @@ import {
 } from '../../lib/kst';
 import { assertThirtyMinuteGrid } from '../../lib/slot-grid';
 import { getBusinessWindowsForDay, overlaps } from '../../lib/slot-sync';
+import { findPublicDesignerById } from '../designer/designer.repository';
 import { createNotificationService } from '../notification/notification.service';
 import {
   cancelReservationWithSlots,
@@ -191,8 +192,9 @@ const createReservationService = async (
     requestMessage?: string;
   },
 ) => {
-  const designer = await findDesignerById(body.designerId);
-  if (!designer || designer.deletedAt || designer.status !== 'ACTIVE') {
+  // 활동 중지·정지·탈퇴 디자이너는 예약 불가 ([OD-15](docs/OPEN-DECISIONS.md))
+  const designer = await findPublicDesignerById(body.designerId);
+  if (!designer) {
     throw new AppError('예약할 수 없는 디자이너입니다.', 404, 'DESIGNER_NOT_AVAILABLE');
   }
 
