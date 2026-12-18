@@ -197,8 +197,7 @@ Slot 동기화·스케줄↔예약: [OD-11](#od-11-예약-동시성-제어-slot-
 | 항목 | 확정 |
 | --- | --- |
 | 토큰 | access JWT + refresh JWT |
-| Cookie | `access_token`, `refresh_token` (HttpOnly). refresh는 `Path=/auth` |
-| 로그인 표시 Cookie | `session_hint=1` (HttpOnly, `Path=/`, refresh와 같은 7d). 토큰 아님. 로그인·갱신 시 설정, 로그아웃·탈퇴 시 삭제. FE proxy가 공개 페이지에서 "access 만료 + 로그인 상태"를 알아채 갱신하는 데 쓴다 |
+| Cookie | `access_token`, `refresh_token` (HttpOnly). 둘 다 `Path=/` — FE proxy가 페이지 요청마다 access 만료를 보고 리다이렉트 없이 바로 갱신한다. 예전 `Path=/auth` refresh 쿠키는 발급·삭제 때 함께 지운다 |
 | TTL | access **15m**, refresh **7d** |
 | refresh 저장 | `RefreshSession.tokenHash` (SHA-256). 로그아웃·탈퇴·로테이션 시 폐기 |
 | refresh 로테이션 | `/auth/refresh`마다 기존 세션 revoke(`replacedById`=새 세션) + 새 refresh 발급 |

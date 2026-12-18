@@ -3,9 +3,9 @@ import { ACCESS_TTL_SEC, REFRESH_TTL_SEC } from './token';
 
 const ACCESS_COOKIE = 'access_token';
 const REFRESH_COOKIE = 'refresh_token';
-// 값 없는 로그인 표시. refresh 쿠키는 `Path=/auth`라 FE proxy가 공개 페이지에서 볼 수 없어,
-// "access는 만료됐지만 refresh가 있을 수 있음"을 알리는 용도로만 쓴다 (토큰 아님).
-const SESSION_HINT_COOKIE = 'session_hint';
+// refresh 쿠키는 FE proxy가 모든 페이지 요청에서 바로 갱신할 수 있게 `Path=/`로 둔다 ([OD-12](docs/OPEN-DECISIONS.md)).
+// 예전 경로(`/auth`) 쿠키가 남아 있으면 `/auth/*` 요청에 두 값이 함께 실려 오래된 값이 먼저 읽히므로, 발급·삭제 때 함께 지운다.
+const LEGACY_REFRESH_PATH = '/auth';
 
 const cookieBaseOptions = (): CookieOptions => {
   const sameSiteEnv = process.env.COOKIE_SAME_SITE?.toLowerCase();
@@ -50,28 +50,17 @@ const setAuthCookies = (res: Response, accessToken: string, refreshToken: string
   });
   res.cookie(REFRESH_COOKIE, refreshToken, {
     ...base,
-    path: '/auth',
-    maxAge: REFRESH_TTL_SEC * 1000,
-  });
-  res.cookie(SESSION_HINT_COOKIE, '1', {
-    ...base,
     path: '/',
     maxAge: REFRESH_TTL_SEC * 1000,
   });
+  res.clearCookie(REFRESH_COOKIE, { ...base, path: LEGACY_REFRESH_PATH });
 };
 
 const clearAuthCookies = (res: Response): void => {
   const base = cookieBaseOptions();
   res.clearCookie(ACCESS_COOKIE, { ...base, path: '/' });
-  res.clearCookie(REFRESH_COOKIE, { ...base, path: '/auth' });
-  res.clearCookie(SESSION_HINT_COOKIE, { ...base, path: '/' });
+  res.clearCookie(REFRESH_COOKIE, { ...base, path: '/' });
+  res.clearCookie(REFRESH_COOKIE, { ...base, path: LEGACY_REFRESH_PATH });
 };
 
-export {
-  ACCESS_COOKIE,
-  REFRESH_COOKIE,
-  SESSION_HINT_COOKIE,
-  readCookie,
-  setAuthCookies,
-  clearAuthCookies,
-};
+export { ACCESS_COOKIE, REFRESH_COOKIE, readCookie, setAuthCookies, clearAuthCookies };

@@ -12,11 +12,17 @@ const setCookies = (res: Response): string[] => {
   return Array.isArray(header) ? header.filter((v): v is string => typeof v === 'string') : [];
 };
 
-const findSetCookie = (res: Response, name: string): string | undefined =>
-  setCookies(res).find((cookie) => cookie.startsWith(`${name}=`));
+const EXPIRED = 'Expires=Thu, 01 Jan 1970';
+
+const setCookiesNamed = (res: Response, name: string): string[] =>
+  setCookies(res).filter((cookie) => cookie.startsWith(`${name}=`));
+
+/** 값을 실제로 발급한 Set-Cookie (삭제용 빈 값 제외). */
+const issuedCookie = (res: Response, name: string): string | undefined =>
+  setCookiesNamed(res, name).find((cookie) => !cookie.includes(EXPIRED));
 
 const cookieValue = (res: Response, name: string): string => {
-  const cookie = findSetCookie(res, name);
+  const cookie = issuedCookie(res, name);
   if (!cookie) {
     throw new Error(`${name} 쿠키가 없습니다.`);
   }
@@ -35,21 +41,19 @@ const login = async () => {
 const refreshWith = (refreshToken: string) =>
   createTestClient().post('/auth/refresh').set('Cookie', `refresh_token=${refreshToken}`);
 
-describe('session_hint 쿠키', () => {
-  it('로그인·갱신 시 Path=/ HttpOnly로 설정한다', async () => {
+describe('refresh 쿠키 경로', () => {
+  it('로그인·갱신 시 Path=/로 발급하고 예전 Path=/auth 쿠키는 지운다', async () => {
     const { res } = await login();
 
-    const hint = findSetCookie(res, 'session_hint');
-    expect(hint).toBeDefined();
-    expect(hint).toContain('Path=/;');
-    expect(hint).toContain('HttpOnly');
-
-    const refreshed = await refreshWith(cookieValue(res, 'refresh_token'));
-    expect(refreshed.status).toBe(200);
-    expect(findSetCookie(refreshed, 'session_hint')).toBeDefined();
+    for (const response of [res, await refreshWith(cookieValue(res, 'refresh_token'))]) {
+      expect(response.status).toBe(200);
+      expect(issuedCookie(response, 'refresh_token')).toMatch(/; Path=\/;.*HttpOnly/);
+      const cleared = setCookiesNamed(response, 'refresh_token').filter((c) => c.includes(EXPIRED));
+      expect(cleared).toEqual([expect.stringContaining('Path=/auth;')]);
+    }
   });
 
-  it('로그아웃 시 지운다', async () => {
+  it('로그아웃 시 두 경로 모두 지운다', async () => {
     const { res } = await login();
 
     const logout = await createTestClient()
@@ -60,9 +64,10 @@ describe('session_hint 쿠키', () => {
       ]);
 
     expect(logout.status).toBe(200);
-    expect(findSetCookie(logout, 'session_hint')).toMatch(
-      /^session_hint=;.*Expires=Thu, 01 Jan 1970/,
-    );
+    const cleared = setCookiesNamed(logout, 'refresh_token');
+    expect(cleared).toHaveLength(2);
+    expect(cleared.every((c) => c.includes(EXPIRED))).toBe(true);
+    expect(cleared.map((c) => /Path=([^;]+)/.exec(c)?.[1]).sort()).toEqual(['/', '/auth']);
   });
 });
 
