@@ -198,10 +198,11 @@ Slot 동기화·스케줄↔예약: [OD-11](#od-11-예약-동시성-제어-slot-
 | 항목 | 확정 |
 | --- | --- |
 | 토큰 | access JWT + refresh JWT |
-| Cookie | `access_token`, `refresh_token` (HttpOnly). refresh는 `Path=/auth` |
+| Cookie | `access_token`, `refresh_token` (HttpOnly). 둘 다 `Path=/` — FE proxy가 페이지 요청마다 access 만료를 보고 리다이렉트 없이 바로 갱신한다. 예전 `Path=/auth` refresh 쿠키는 발급·삭제 때 함께 지운다 |
 | TTL | access **15m**, refresh **7d** |
 | refresh 저장 | `RefreshSession.tokenHash` (SHA-256). 로그아웃·탈퇴·로테이션 시 폐기 |
-| refresh 로테이션 | `/auth/refresh`마다 기존 세션 revoke + 새 refresh 발급 |
+| refresh 로테이션 | `/auth/refresh`마다 기존 세션 revoke(`replacedById`=새 세션) + 새 refresh 발급 |
+| 로테이션 유예 | 로테이션으로 폐기된 refresh도 **10초** 안에는 새 세션을 발급 (동시 갱신: 여러 탭·prefetch). 후속 세션 체인 끝이 살아 있을 때만 — 로그아웃·전체 폐기 이후는 거절. 갱신 실패 시 BE는 쿠키를 지우지 않는다 (먼저 성공한 요청의 쿠키를 덮지 않도록) |
 | JWT payload | `sub`(userId), `role` only |
 
 ### Cookie·CORS
