@@ -1,4 +1,5 @@
 import type { CalendarBlock, ScheduleException, WeeklySchedule } from '@prisma/client';
+import { isBeforeBookingDeadline } from '../../lib/booking-deadline';
 import { AppError } from '../../lib/error';
 import {
   addKstDays,
@@ -124,10 +125,6 @@ const assertStartWithinBookingRange = (startAt: Date, now: Date): void => {
     );
   }
 };
-
-/** 시작 30분 전까지만 신청할 수 있다 (`now <= startAt - 30m`). */
-const isBeforeBookingDeadline = (startAt: Date, now: Date): boolean =>
-  now.getTime() <= startAt.getTime() - 30 * 60 * 1000;
 
 const assertNotTooLate = (startAt: Date, now: Date): void => {
   if (startAt.getTime() < now.getTime()) {
