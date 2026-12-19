@@ -15,7 +15,7 @@ import {
   postCalendarBlock,
   removeCalendarBlock,
 } from './designer.controller';
-import { getDesignerReservations } from '../reservation/reservation.controller';
+import { getAvailableTimes, getDesignerReservations } from '../reservation/reservation.controller';
 import { createServiceForDesigner, listServicesByDesigner } from '../service/service.controller';
 
 const router = Router();
@@ -35,6 +35,7 @@ router.get('/:id/reservations', requireAuth, requireRole('DESIGNER'), getDesigne
 
 router.get('/:id/weekly-schedules', getWeeklySchedules);
 router.get('/:id/schedule-exceptions', getScheduleExceptions);
+router.get('/:id/available-times', getAvailableTimes);
 router.put('/:id/weekly-schedules', requireAuth, requireRole('DESIGNER'), putWeeklySchedules);
 router.put('/:id/schedule-exceptions', requireAuth, requireRole('DESIGNER'), putScheduleExceptions);
 router.post('/:id/calendar-blocks', requireAuth, requireRole('DESIGNER'), postCalendarBlock);
