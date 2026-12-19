@@ -511,6 +511,11 @@ const rescheduleReservationService = async (
   if (row.reservationStatus !== 'RESERVED') {
     throw new AppError('수정할 수 없는 예약 상태입니다.', 400, 'VALIDATION_FAILED');
   }
+  // 일정 변경도 새 점유라서 활동 중지·정지·탈퇴 디자이너면 거절한다 ([OD-15](docs/OPEN-DECISIONS.md)).
+  const designer = await findPublicDesignerById(Number(row.designerId));
+  if (!designer) {
+    throw new AppError('예약할 수 없는 디자이너입니다.', 404, 'DESIGNER_NOT_AVAILABLE');
+  }
 
   const startAt = new Date(startAtIso);
   const endAt = addMinutes(startAt, row.service.durationMinutes);

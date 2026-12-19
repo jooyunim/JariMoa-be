@@ -7,6 +7,8 @@ import {
   getScheduleExceptions,
   createDesigner,
   updateDesigner,
+  getMyDesigner,
+  updateDesignerStatus,
   deleteDesigner,
   putWeeklySchedules,
   putScheduleExceptions,
@@ -19,9 +21,12 @@ import { createServiceForDesigner, listServicesByDesigner } from '../service/ser
 const router = Router();
 
 router.get('/', getDesignerList);
+// `/:id`보다 먼저 등록해야 `me`가 id로 해석되지 않는다.
+router.get('/me', requireAuth, requireRole('DESIGNER'), getMyDesigner);
 router.get('/:id', getDesignerById);
 router.post('/', requireAuth, requireRole('DESIGNER'), createDesigner);
 router.patch('/:id', requireAuth, requireRole('DESIGNER', 'ADMIN'), updateDesigner);
+router.patch('/:id/status', requireAuth, requireRole('DESIGNER'), updateDesignerStatus);
 router.delete('/:id', requireAuth, requireRole('DESIGNER', 'ADMIN'), deleteDesigner);
 
 router.get('/:id/services', listServicesByDesigner);

@@ -83,8 +83,13 @@ OWNER / Store: **제품 비범위** ([OD-2](./OPEN-DECISIONS.md)).
 phoneNumber = deleted_{userId}
 email       = deleted_{userId}@deleted.local
 password    = 랜덤 hash
+name        = 탈퇴회원
+nickname    = 탈퇴회원
+description = null
 deletedAt   = now
 ```
+
+**탈퇴 시 예약:** 시작 전 예약을 일괄 취소한다 (취소 정책 미적용). 고객 탈퇴 → 디자이너에게, 디자이너 탈퇴 → 고객에게 취소 알림. 탈퇴 전 취소될 예약 건수를 안내한다 → [OPEN-DECISIONS.md](./OPEN-DECISIONS.md) OD-15
 
 ### 정지 (Admin)
 
@@ -93,7 +98,7 @@ deletedAt   = now
 - 안내: “정지된 계정입니다.”
 
 **디자이너 정지:** 시작 전 예약을 일괄 취소하고 고객에게 알린다 → [OPEN-DECISIONS.md](./OPEN-DECISIONS.md) OD-15  
-**미결 (Open):** 고객(CLIENT) 정지 시 진행 중 예약을 전부 취소할지, 로그인 차단만 할지 → [OPEN-DECISIONS.md](./OPEN-DECISIONS.md) OD-1
+**고객 정지:** 시작 전 예약을 일괄 취소하고 해당 디자이너에게 알린다. 이력의 변경 주체는 정지한 관리자 → [OPEN-DECISIONS.md](./OPEN-DECISIONS.md) OD-1
 
 **디자이너·프로필 승인/거부:** **없음** (가입·프로필 등록 후 바로 운영 가능)
 
@@ -119,7 +124,7 @@ deletedAt   = now
 ### ADMIN
 
 - 전체/대상 공지 (`GENERAL`)
-- client/designer 회원 리스트 조회·정지
+- client/designer 회원 리스트 조회·정지. 탈퇴 회원은 기본 목록에서 제외하고 탈퇴 필터로만 조회 → [OPEN-DECISIONS.md](./OPEN-DECISIONS.md) OD-15
 
 ---
 
@@ -283,4 +288,5 @@ deletedAt   = now
 | --- | --- |
 | 초대 토큰 만료 | 7일 |
 | 디자이너·프로필 승인/거부 | **없음** |
-| 정지 효과 | 로그인 차단 + 재가입 불가. 예약 일괄 취소 여부는 **미결** |
+| 정지 효과 | 로그인 차단 + 재가입 불가 + 시작 전 예약 일괄 취소 (CLIENT·DESIGNER 공통, OD-1·OD-15) |
+| 회원 목록의 탈퇴 회원 | 기본 제외. 탈퇴 필터로만 조회 (익명화된 값) |

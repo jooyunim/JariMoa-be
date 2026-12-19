@@ -123,6 +123,12 @@ const cancelPolicySchema = z.enum(['ALWAYS', 'BEFORE_DAYS', 'NO_REFUND', 'MANUAL
   error: 'cancelPolicy가 올바르지 않습니다.',
 });
 
+const updateDesignerStatusBodySchema = z.object({
+  status: z.enum(['ACTIVE', 'INACTIVE'], {
+    error: 'status는 ACTIVE 또는 INACTIVE여야 합니다.',
+  }),
+});
+
 const updateDesignerBodySchema = z
   .object({
     nickname: z.string().min(1, { error: 'nickname이 필요합니다.' }).optional(),
@@ -271,6 +277,7 @@ type CalendarBlockIdParam = z.infer<typeof calendarBlockIdParamSchema>;
 type DesignerCursor = z.infer<typeof designerCursorSchema>;
 type CreateDesignerBody = z.infer<typeof createDesignerBodySchema>;
 type UpdateDesignerBody = z.infer<typeof updateDesignerBodySchema>;
+type UpdateDesignerStatusBody = z.infer<typeof updateDesignerStatusBodySchema>;
 type CancelPolicyValue = z.infer<typeof cancelPolicySchema>;
 type PutWeeklySchedulesBody = z.infer<typeof putWeeklySchedulesBodySchema>;
 type PutScheduleExceptionsBody = z.infer<typeof putScheduleExceptionsBodySchema>;
@@ -287,6 +294,7 @@ export {
   designerCursorSchema,
   createDesignerBodySchema,
   updateDesignerBodySchema,
+  updateDesignerStatusBodySchema,
   cancelPolicySchema,
   putWeeklySchedulesBodySchema,
   putScheduleExceptionsBodySchema,
@@ -301,6 +309,7 @@ export type {
   DesignerCursor,
   CreateDesignerBody,
   UpdateDesignerBody,
+  UpdateDesignerStatusBody,
   CancelPolicyValue,
   PutWeeklySchedulesBody,
   PutScheduleExceptionsBody,
