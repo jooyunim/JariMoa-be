@@ -8,6 +8,8 @@ import {
   getScheduleExceptionsService,
   createDesignerService,
   updateDesignerService,
+  getMyDesignerService,
+  updateDesignerStatusService,
   deleteDesignerService,
   putWeeklySchedulesService,
   putScheduleExceptionsService,
@@ -25,6 +27,7 @@ import {
   putWeeklySchedulesBodySchema,
   scheduleExceptionsQuerySchema,
   updateDesignerBodySchema,
+  updateDesignerStatusBodySchema,
 } from './designer.schema';
 
 const requireUserId = (req: Request): string => {
@@ -116,6 +119,38 @@ const updateDesigner = async (req: Request, res: Response, next: NextFunction) =
       success: true,
       code: 'DESIGNER_UPDATED',
       message: '디자이너 정보를 수정했습니다.',
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const getMyDesigner = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = requireUserId(req);
+    const data = await getMyDesignerService(userId);
+    res.status(200).json({
+      success: true,
+      code: 'DESIGNER_ME_OK',
+      message: '내 디자이너 정보를 불러왔습니다.',
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const updateDesignerStatus = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = requireUserId(req);
+    const { id } = parseWithZod(designerIdParamSchema, req.params);
+    const body = parseWithZod(updateDesignerStatusBodySchema, req.body);
+    const data = await updateDesignerStatusService(id, userId, body);
+    res.status(200).json({
+      success: true,
+      code: 'DESIGNER_STATUS_UPDATED',
+      message: '디자이너 활동 상태를 변경했습니다.',
       data,
     });
   } catch (error) {
@@ -244,6 +279,8 @@ export {
   getScheduleExceptions,
   createDesigner,
   updateDesigner,
+  getMyDesigner,
+  updateDesignerStatus,
   deleteDesigner,
   putWeeklySchedules,
   putScheduleExceptions,

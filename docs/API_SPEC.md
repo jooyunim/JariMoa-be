@@ -60,6 +60,8 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | `DESIGNER_GET_OK` | 200 | 디자이너 상세 |
 | `DESIGNER_CREATED` | 201 | 디자이너 등록 |
 | `DESIGNER_UPDATED` | 200 | 디자이너 수정 |
+| `DESIGNER_ME_OK` | 200 | 본인 디자이너 프로필 조회 |
+| `DESIGNER_STATUS_UPDATED` | 200 | 디자이너 활동 상태 변경 (`ACTIVE`/`INACTIVE`) |
 | `DESIGNER_DELETED` | 200 | 디자이너 삭제 |
 | `SERVICE_LIST_OK` | 200 | 시술 목록 |
 | `SERVICE_CREATED` | 201 | 시술 등록 |
@@ -125,6 +127,25 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | GET | `/designers/:id` | 상세 (`cancelPolicy` / `cancelBeforeDays` / `cancelNotice` 포함) | Public |
 | POST | `/designers` | 프로필 등록 (본인 User ↔ Designer, 지역 optional) | DESIGNER |
 | PATCH | `/designers/:id` | 부분 수정 (닉네임·지역·CancelPolicy) | DESIGNER(본인), ADMIN |
+| GET | `/designers/me` | 본인 프로필. 공개 조회와 달리 `INACTIVE`여도 200. 프로필 없음·삭제 → `404 DESIGNER_NOT_FOUND` ([OD-15](./OPEN-DECISIONS.md)) | DESIGNER |
+| PATCH | `/designers/:id/status` | 활동 상태 전환. `INACTIVE`로 바꾸면 같은 트랜잭션에서 시작 전 `RESERVED` 일괄 취소 + 슬롯 해제 + 이력(사유: 활동 중지), 커밋 후 고객에게 `CANCELED` 알림. `ACTIVE`로 되돌려도 취소된 예약은 복구하지 않음 ([OD-15](./OPEN-DECISIONS.md)) | DESIGNER(본인) |
+
+#### `PATCH /designers/:id/status`
+
+```json
+// body
+{ "status": "INACTIVE" }   // "ACTIVE" | "INACTIVE"
+
+// 200 data
+{
+  "designer": { "id": "1", "status": "INACTIVE", "...": "GET /designers/:id와 같은 필드" },
+  "canceledReservationCount": 3
+}
+```
+
+- 취소 전 "예약 N건이 취소됩니다" 안내는 FE가 `GET /designers/:id/reservations`에서 시작 전 `RESERVED` 건수로 보여 준다. 실제 취소 건수는 응답의 `canceledReservationCount`.
+- 이미 같은 상태여도 200 (`canceledReservationCount: 0`).
+- 동시성: 디자이너 행 `FOR UPDATE`. 예약 생성·일정 변경은 트랜잭션 안에서 디자이너 행 `FOR SHARE` 후 상태를 다시 확인한다 (전환 중 새 예약이 취소 대상에서 빠지지 않게).
 
 #### `GET /designers` query
 
@@ -215,7 +236,7 @@ Designer 공개 필드에 포함.
 | Method | Path | 설명 | 권한 |
 | --- | --- | --- | --- |
 | POST | `/reservations` | 예약 생성 → **RESERVED** (자동 확정). 결제 도입 후 PENDING 가능 | CLIENT |
-| PATCH | `/reservations/:id` | 스케줄 수정(재점유). body: `startAt`. `endAt`은 시술 duration으로 산출. `RESERVED`만 | CLIENT(본인) |
+| PATCH | `/reservations/:id` | 스케줄 수정(재점유). body: `startAt`. `endAt`은 시술 duration으로 산출. `RESERVED`만. 활동 중지·정지·탈퇴 디자이너면 `404 DESIGNER_NOT_AVAILABLE` | CLIENT(본인) |
 | POST | `/reservations/:id/cancel` | 고객 취소. CancelPolicy 스키마·검증은 later(현재 RESERVED면 즉시 취소) | CLIENT(본인) |
 | POST | `/reservations/:id/designer-cancel` | 디자이너 취소 (정책 무관) | DESIGNER |
 | POST | `/reservations/:id/cancel-requests/:requestId/resolve` | `MANUAL` 요청 처리·환불 선택 (later/스키마 시) | DESIGNER |
