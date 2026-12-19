@@ -279,6 +279,7 @@ type CreateCalendarBlockBody = z.infer<typeof createCalendarBlockBodySchema>;
 
 export {
   CANCEL_BEFORE_DAYS_MAX,
+  isCalendarDate,
   designerIdSchema,
   designerListQuerySchema,
   designerIdParamSchema,

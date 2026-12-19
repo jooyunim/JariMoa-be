@@ -4,6 +4,7 @@ import {
   cancelByClientService,
   cancelByDesignerService,
   createReservationService,
+  getAvailableTimesService,
   getDesignerReservationsService,
   getMyReservationsService,
   getReservationByIdService,
@@ -12,6 +13,7 @@ import {
   rescheduleReservationService,
 } from './reservation.service';
 import {
+  availableTimesQuerySchema,
   createReservationBodySchema,
   designerCancelBodySchema,
   designerIdParamSchema,
@@ -26,6 +28,22 @@ const requireUser = (req: Request): { id: string; role: string } => {
     throw new AppError('로그인이 필요합니다.', 401, 'UNAUTHORIZED');
   }
   return req.user;
+};
+
+const getAvailableTimes = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { id } = parseWithZod(designerIdParamSchema, req.params);
+    const query = parseWithZod(availableTimesQuerySchema, req.query);
+    const data = await getAvailableTimesService(id, query);
+    res.status(200).json({
+      success: true,
+      code: 'AVAILABLE_TIMES_OK',
+      message: '예약 가능 시간을 불러왔습니다.',
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
 };
 
 const createReservation = async (req: Request, res: Response, next: NextFunction) => {
@@ -178,6 +196,7 @@ export {
   createReservation,
   getMyReservations,
   getDesignerReservations,
+  getAvailableTimes,
   getReservationById,
   getReservationHistory,
   cancelReservation,

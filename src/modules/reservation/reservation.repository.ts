@@ -366,6 +366,13 @@ const findServiceById = (id: number) =>
     where: { id: BigInt(id), deletedAt: null },
   });
 
+/** 예약 가능 시간 조회용. `[from, to)` 구간 슬롯의 시작 시각·상태만 읽는다. */
+const findSlotsInRange = (designerId: bigint, from: Date, to: Date) =>
+  prisma.slot.findMany({
+    where: { designerId, startAt: { gte: from, lt: to } },
+    select: { startAt: true, status: true },
+  });
+
 const loadScheduleForInterval = async (designerId: bigint, startAt: Date, endAt: Date) => {
   const weeklies = await prisma.weeklySchedule.findMany({ where: { designerId } });
   const exceptions = await prisma.scheduleException.findMany({
@@ -393,5 +400,6 @@ export {
   findDesignerById,
   findServiceById,
   loadScheduleForInterval,
+  findSlotsInRange,
   listSlotStarts,
 };

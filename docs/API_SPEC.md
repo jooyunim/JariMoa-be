@@ -87,6 +87,7 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | `DESIGNER_NOT_FOUND` | 404 | 디자이너 없음/삭제됨. 고객 공개 조회(상세·시술·영업시간·예외일)에서는 `INACTIVE`·정지·탈퇴도 같은 코드 ([OD-15](./OPEN-DECISIONS.md)) |
 | `WEEKLY_SCHEDULES_OK` | 200 | 주간 영업시간 조회 |
 | `SCHEDULE_EXCEPTIONS_OK` | 200 | 스케줄 예외 조회 |
+| `AVAILABLE_TIMES_OK` | 200 | 하루 예약 가능 시간 조회 |
 | `NOTIFICATION_LIST_OK` | 200 | 내 알림 목록 |
 | `NOTIFICATION_READ_OK` | 200 | 알림 읽음 |
 | `NOTIFICATION_READ_ALL_OK` | 200 | 전체 읽음 |
@@ -184,6 +185,7 @@ Designer 공개 필드에 포함.
 | PUT | `/designers/:id/weekly-schedules` | 주간 영업 (Slot 58일 동기화, 단일 트랜잭션) | DESIGNER |
 | GET | `/designers/:id/schedule-exceptions` | 휴무·예외일 (`date`=`YYYY-MM-DD`, 시각=`HH:mm`) | Public |
 | PUT | `/designers/:id/schedule-exceptions` | 특정일 휴무/커스텀 (같은 date upsert, Slot 동기화) | DESIGNER |
+| GET | `/designers/:id/available-times` | 하루(KST) 예약 가능 시작 시각. query `date`, `serviceId` (아래) | Public |
 | POST | `/designers/:id/calendar-blocks` | 구간 차단 (`AVAILABLE → BLOCKED`) | DESIGNER(본인) |
 | DELETE | `/designers/:id/calendar-blocks/:blockId` | 차단 해제 (`BLOCKED → AVAILABLE` 또는 영업시간 밖이면 Slot 삭제) | DESIGNER(본인) |
 | GET | `/designers/:id/stats` | 월별 예약 건수 등 | DESIGNER(본인), ADMIN |
@@ -197,6 +199,33 @@ Designer 공개 필드에 포함.
 
 달력에 없는 날짜(예: `2026-02-31`), 최종 `from > to`(예: `to`만 과거로 보냄), 기간이 **366일 초과**면 `400 VALIDATION_FAILED`.  
 응답 항목의 `memo`는 **고객에게 공개되는 안내 문구**다 ([OD-14](./OPEN-DECISIONS.md)).
+
+#### `GET /designers/:id/available-times`
+
+고객 예약 화면의 시간 선택용. **하루 단위**로 조회한다.
+
+| 파라미터 | 필수 | 설명 |
+| --- | --- | --- |
+| `date` | O | 날짜 `YYYY-MM-DD` (KST) |
+| `serviceId` | O | 시술 id. 시술 시간(`durationMinutes`)만큼 연속된 구간으로 판단 |
+
+```json
+// 200 data
+{
+  "date": "2026-12-21",
+  "serviceId": "3",
+  "durationMinutes": 60,
+  "times": [
+    { "time": "10:00", "startAt": "2026-12-21T01:00:00.000Z", "endAt": "2026-12-21T02:00:00.000Z", "available": true },
+    { "time": "10:30", "startAt": "2026-12-21T01:30:00.000Z", "endAt": "2026-12-21T02:30:00.000Z", "available": false }
+  ]
+}
+```
+
+- `times`: 영업시간(예외일 반영) 안에 시술 구간 **전체**가 들어가는 30분 단위 시작 시각 전부. 휴무일이면 빈 배열. `time`은 KST `HH:mm`, `startAt`/`endAt`은 ISO(UTC).
+- `available`: `POST /reservations`와 같은 규칙으로 지금 예약할 수 있는지 — 시작 30분 전 마감 전, CalendarBlock과 겹치지 않음, 구간 Slot이 모두 `AVAILABLE`. `false`인 시각은 화면에서 선택 불가로 표시한다.
+- 조회 시점 상태일 뿐이다. 실제 점유는 `POST /reservations`에서 다시 검증한다 (그사이 다른 예약이 잡히면 `409 RESERVATION_TIME_CONFLICT`).
+- 실패: 활동 중지·정지·탈퇴·없는 디자이너 `404 DESIGNER_NOT_FOUND` ([OD-15](./OPEN-DECISIONS.md)) · 없음·삭제·다른 디자이너의 시술 `404 SERVICE_NOT_FOUND` · 예약 가능 범위(D+0~D+55) 밖 날짜 `400 RESERVATION_OUT_OF_RANGE` · `date`/`serviceId` 누락·형식 오류·달력에 없는 날짜 `400 VALIDATION_FAILED`.
 
 스케줄·CalendarBlock 쓰기 규칙: [OD-10](./OPEN-DECISIONS.md), Slot 동기화: [OD-11](./OPEN-DECISIONS.md) / [ARCHITECTURE.md](./ARCHITECTURE.md) §6.7.
 

@@ -4,10 +4,12 @@ import {
   addKstDays,
   addMinutes,
   getKstYmd,
+  kstWallToUtc,
   kstYmdToDateOnly,
   parseDateOnlyToKstYmd,
   startOfKstDay,
 } from '../../lib/kst';
+import { formatTimeOfDay } from '../../lib/time-of-day';
 import { assertThirtyMinuteGrid } from '../../lib/slot-grid';
 import { getBusinessWindowsForDay, overlaps } from '../../lib/slot-sync';
 import { findPublicDesignerById } from '../designer/designer.repository';
@@ -20,12 +22,14 @@ import {
   findReservationsByDesignerId,
   findReservationsByUserId,
   findServiceById,
+  findSlotsInRange,
   findStatusHistory,
   listSlotStarts,
   loadScheduleForInterval,
   rescheduleReservation,
   updateReservationStatusOnly,
 } from './reservation.repository';
+import type { AvailableTimesQuery } from './reservation.schema';
 
 /** 고객 예약 가능: D+0 ~ D+55 (56일) */
 const BOOKING_RANGE_DAYS = 56;
@@ -121,27 +125,26 @@ const assertStartWithinBookingRange = (startAt: Date, now: Date): void => {
   }
 };
 
+/** 시작 30분 전까지만 신청할 수 있다 (`now <= startAt - 30m`). */
+const isBeforeBookingDeadline = (startAt: Date, now: Date): boolean =>
+  now.getTime() <= startAt.getTime() - 30 * 60 * 1000;
+
 const assertNotTooLate = (startAt: Date, now: Date): void => {
   if (startAt.getTime() < now.getTime()) {
     throw new AppError('과거 시각으로는 예약할 수 없습니다.', 400, 'RESERVATION_TOO_LATE');
   }
-  const deadline = startAt.getTime() - 30 * 60 * 1000;
-  if (now.getTime() > deadline) {
+  if (!isBeforeBookingDeadline(startAt, now)) {
     throw new AppError('시작 30분 전까지만 예약할 수 있습니다.', 400, 'RESERVATION_TOO_LATE');
   }
 };
 
-const assertIntervalInSchedule = (
+/** 구간의 30분 칸이 모두 그날 영업시간(예외일 반영) 안에 있는지. CalendarBlock은 보지 않는다. */
+const isWithinBusinessHours = (
   startAt: Date,
   endAt: Date,
   weeklies: WeeklySchedule[],
   exceptions: ScheduleException[],
-  blocks: CalendarBlock[],
-): void => {
-  if (blocks.some((b) => overlaps(startAt, endAt, b.startAt, b.endAt))) {
-    throw new AppError('차단된 시간대입니다.', 400, 'OUTSIDE_BUSINESS_HOURS');
-  }
-
+): boolean => {
   const starts = listSlotStarts(startAt, endAt);
   for (const slotStart of starts) {
     const slotEnd = addMinutes(slotStart, 30);
@@ -158,8 +161,27 @@ const assertIntervalInSchedule = (
       (w) => slotStart.getTime() >= w.startAt.getTime() && slotEnd.getTime() <= w.endAt.getTime(),
     );
     if (!covered) {
-      throw new AppError('영업시간 밖입니다.', 400, 'OUTSIDE_BUSINESS_HOURS');
+      return false;
     }
+  }
+  return true;
+};
+
+const overlapsAnyBlock = (startAt: Date, endAt: Date, blocks: CalendarBlock[]): boolean =>
+  blocks.some((b) => overlaps(startAt, endAt, b.startAt, b.endAt));
+
+const assertIntervalInSchedule = (
+  startAt: Date,
+  endAt: Date,
+  weeklies: WeeklySchedule[],
+  exceptions: ScheduleException[],
+  blocks: CalendarBlock[],
+): void => {
+  if (overlapsAnyBlock(startAt, endAt, blocks)) {
+    throw new AppError('차단된 시간대입니다.', 400, 'OUTSIDE_BUSINESS_HOURS');
+  }
+  if (!isWithinBusinessHours(startAt, endAt, weeklies, exceptions)) {
+    throw new AppError('영업시간 밖입니다.', 400, 'OUTSIDE_BUSINESS_HOURS');
   }
 };
 
@@ -232,6 +254,88 @@ const createReservationService = async (
   });
 
   return toJsonReservation(created);
+};
+
+type AvailableTime = {
+  /** KST `HH:mm` */
+  time: string;
+  startAt: string;
+  endAt: string;
+  available: boolean;
+};
+
+/**
+ * 하루(KST) 동안 선택한 시술로 예약할 수 있는 시작 시각 ([API_SPEC](docs/API_SPEC.md) `available-times`).
+ * 영업시간(예외일 반영) 안에 시술 구간 전체가 들어가는 30분 단위 시작 시각을 모두 돌려주고,
+ * 지금 예약할 수 있는지를 `available`로 표시한다. 예약 생성(`POST /reservations`)과 같은 규칙:
+ * 시작 30분 전 마감, CalendarBlock 미겹침, 구간 Slot 전부 `AVAILABLE`.
+ * 조회 시점의 상태일 뿐이라, 실제 점유는 예약 생성에서 다시 검증한다 (충돌 시 409).
+ */
+const getAvailableTimesService = async (
+  designerId: number,
+  query: AvailableTimesQuery,
+  now: Date = new Date(),
+) => {
+  // 고객 공개 조회라 활동 중지·정지·탈퇴 디자이너는 없는 디자이너와 같은 404 ([OD-15](docs/OPEN-DECISIONS.md))
+  const designer = await findPublicDesignerById(designerId);
+  if (!designer) {
+    throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
+  }
+
+  const service = await findServiceById(query.serviceId);
+  if (!service || service.designerId !== designer.id) {
+    throw new AppError('시술을 찾을 수 없습니다.', 404, 'SERVICE_NOT_FOUND');
+  }
+  if (service.durationMinutes <= 0 || service.durationMinutes % 30 !== 0) {
+    throw new AppError('시술 시간은 30분 배수여야 합니다.', 400, 'VALIDATION_FAILED');
+  }
+
+  const [year, month, day] = query.date.split('-').map(Number);
+  if (!year || !month || !day) {
+    throw new AppError('date는 YYYY-MM-DD 형식이어야 합니다.', 400, 'VALIDATION_FAILED');
+  }
+  const dayStart = kstWallToUtc(year, month, day, 0, 0);
+  assertStartWithinBookingRange(dayStart, now);
+
+  const dayEnd = addKstDays(dayStart, 1);
+  // 자정 직전에 시작하는 시술은 다음 날 칸까지 쓴다.
+  const rangeEnd = addMinutes(dayEnd, service.durationMinutes);
+  const designerKey = BigInt(designerId);
+  const [{ weeklies, exceptions, blocks }, slots] = await Promise.all([
+    loadScheduleForInterval(designerKey, dayStart, rangeEnd),
+    findSlotsInRange(designerKey, dayStart, rangeEnd),
+  ]);
+  const slotStatusByStart = new Map(slots.map((slot) => [slot.startAt.getTime(), slot.status]));
+
+  const times: AvailableTime[] = [];
+  for (let startAt = dayStart; startAt < dayEnd; startAt = addMinutes(startAt, 30)) {
+    const endAt = addMinutes(startAt, service.durationMinutes);
+    if (!isWithinBusinessHours(startAt, endAt, weeklies, exceptions)) {
+      continue;
+    }
+
+    const available =
+      isBeforeBookingDeadline(startAt, now) &&
+      !overlapsAnyBlock(startAt, endAt, blocks) &&
+      listSlotStarts(startAt, endAt).every(
+        (slotStart) => slotStatusByStart.get(slotStart.getTime()) === 'AVAILABLE',
+      );
+
+    const minutesFromMidnight = (startAt.getTime() - dayStart.getTime()) / 60_000;
+    times.push({
+      time: formatTimeOfDay(Math.floor(minutesFromMidnight / 60), minutesFromMidnight % 60),
+      startAt: startAt.toISOString(),
+      endAt: endAt.toISOString(),
+      available,
+    });
+  }
+
+  return {
+    date: query.date,
+    serviceId: service.id.toString(),
+    durationMinutes: service.durationMinutes,
+    times,
+  };
 };
 
 const getMyReservationsService = async (userId: string) => {
@@ -439,6 +543,7 @@ const rescheduleReservationService = async (
 
 export {
   createReservationService,
+  getAvailableTimesService,
   getMyReservationsService,
   getDesignerReservationsService,
   getReservationByIdService,
