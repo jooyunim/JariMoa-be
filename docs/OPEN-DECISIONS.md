@@ -11,8 +11,8 @@
 | --- | --- |
 | A | 로그인 차단만. 기존 RESERVED는 유지 (designer/시스템이 별도 처리) |
 | B | 정지와 동시에 해당 user의 PENDING/RESERVED 전부 CANCELED + 슬롯 해제 + 알림 |
-| **DESIGNER 정지** | **확정: B와 같은 방식** — 시작 전 `RESERVED` 일괄 취소 + 슬롯 해제 + 고객 알림 → [OD-15](#od-15-디자이너-노출-상태-inactive정지탈퇴) |
-| **CLIENT 정지** | **확정: B (미래 예약 일괄 취소)** — 아래 표 |
+| **DESIGNER 정지** | **확정: B 변형 (시작 전 예약만)** — 시작 전 `RESERVED` 일괄 취소 + 슬롯 해제 + 고객 알림 → [OD-15](#od-15-디자이너-노출-상태-inactive정지탈퇴) |
+| **CLIENT 정지** | **확정: B 변형 (시작 전 예약만 일괄 취소)** — 아래 표. 이미 시작·종료된 예약은 취소하지 않는다 |
 
 정지된 고객은 로그인할 수 없어 직접 취소·변경을 못 하고, 예약을 남겨 두면 노쇼가 되어 디자이너가 그 시간을 쓸 수 없다. 그래서 디자이너 정지와 같은 규칙을 쓰고, 받는 사람·이력 주체만 다르게 한다.
 
@@ -136,7 +136,7 @@
 | 탈퇴·정지×생성 | 디자이너가 정지·탈퇴면 생성 거절 (`DESIGNER_NOT_AVAILABLE`) → [OD-15](#od-15-디자이너-노출-상태-inactive정지탈퇴) |
 | 동시성 원자적 방지 | **→ [OD-11](#od-11-예약-동시성-제어-slot--낙관적-락)** |
 
-상태: **확정 (검증 규칙) / 탈퇴·정지는 미결·later / 동시성은 OD-11**
+상태: **확정 (검증 규칙) / 탈퇴·정지 시 예약 처리 확정 → [OD-1](#od-1-admin-정지-시-진행-중-예약)·[OD-15](#od-15-디자이너-노출-상태-inactive정지탈퇴) / 동시성은 OD-11**
 
 ---
 
@@ -340,16 +340,18 @@ Slot 동기화·스케줄↔예약: [OD-11](#od-11-예약-동시성-제어-slot-
 | 항목 | 확정 |
 | --- | --- |
 | 취소 대상 | `startAt`이 **현재 이후**인 `RESERVED` (later `PENDING` 포함). 이미 시작·종료된 예약은 그대로 두고 완료/노쇼로 처리 |
-| 처리 | `CANCELED` + 슬롯 해제 + 상태 이력(디자이너 측 취소, 사유: 활동 중지 / 정지) + 고객 취소 알림 |
+| 처리 | `CANCELED` + 슬롯 해제 + 상태 이력 + 고객 취소 알림 |
+| 상태 이력 | 활동 중지: `changedById` = 디자이너 본인, `reason` = 활동 중지. 정지: `changedById` = 정지한 **ADMIN**, `reason` = 정지 (CLIENT 정지와 같다 → [OD-1](#od-1-admin-정지-시-진행-중-예약)) |
 | 취소 정책 | 적용하지 않음 (고객 귀책 없는 취소). 환불은 결제 도입 시(later) |
 | 디자이너 확인 (`INACTIVE`) | 토글 전 "예약 N건이 취소됩니다" 확인 후 진행 |
 | 되돌리기 | `ACTIVE`로 다시 바꾸거나 정지를 해제해도 취소된 예약은 복구하지 않는다 |
-| 동시성 | 전환 중 들어오는 예약 생성이 새어 들어오지 않게 막는다 (예: 디자이너 행 잠금). 방식은 구현 시 결정 |
+| 동시성 | 전환은 디자이너 행 `FOR UPDATE`. 예약 생성·일정 변경은 디자이너 행 `FOR SHARE` 후 상태 재확인 (잠금 대기 최대 3초, 넘으면 `409 RESERVATION_TIME_CONFLICT`) |
 
-미결:
+구현 상태:
 
-- 디자이너 본인이 `INACTIVE`를 켜고 끄는 API·화면, 관리자 정지 API (미구현 — 위 취소 처리는 이 API와 함께 구현)
-  - 토글 API와 함께 **본인 프로필 조회 API**(예: `GET /designers/me`)도 필요하다. 현재 FE `/studio/schedule`은 본인 취소 정책을 공개 `GET /designers/:id`로 읽어, `INACTIVE`가 되면 404가 난다
+- **구현됨 (BE):** `PATCH /designers/:id/status` (본인 `INACTIVE` 토글 + 시작 전 예약 일괄 취소), `GET /designers/me` (본인 프로필, `INACTIVE`여도 조회) → [API_SPEC.md](./API_SPEC.md)
+- **미구현:** 관리자 정지 API (정지 시 위 취소 처리 포함). 구현 시 디자이너 행도 `FOR UPDATE`로 잠가 예약 생성과 직렬화한다
+- **미구현 (FE):** 토글 화면·확인 모달, `/studio/schedule`의 본인 조회를 `GET /designers/me`로 전환 (현재는 공개 `GET /designers/:id`라 `INACTIVE`면 404)
 
 ### 탈퇴 시 미래 예약 (확정)
 
@@ -361,13 +363,16 @@ Slot 동기화·스케줄↔예약: [OD-11](#od-11-예약-동시성-제어-slot-
 | 처리 | `CANCELED` + 슬롯 해제 + 상태 이력 + 알림 | 같음 |
 | 상태 이력 | `changedById` = 탈퇴한 본인, `reason` = 탈퇴 | 같음 |
 | 알림 | 해당 예약의 **디자이너**에게 `CANCELED` | 해당 예약의 **고객**에게 `CANCELED` |
-| 취소 정책 | 적용하지 않음 (탈퇴를 막지 않는다). 환불은 결제 도입 시(later) | 적용하지 않음 (고객 귀책 없는 취소) |
+| 취소 정책 | 적용하지 않음 (탈퇴를 막지 않는다). **취소 기한이 지난 예약도 탈퇴로 취소되는 것을 허용한다** (결제가 없어 실질 손해 없음). 결제 도입 시 위약금 우회 여부를 다시 검토 → [OD-6](#od-6-예약금-비율금액-산정) | 적용하지 않음 (고객 귀책 없는 취소) |
 | 본인 확인 | 탈퇴 전 "예약 N건이 취소됩니다" 확인 후 진행 | 같음 |
 
 - 이미 시작·종료된 예약은 그대로 둔다 (디자이너가 완료/노쇼 처리).
 - **디자이너 프로필 삭제** (`DELETE /designers/:id`, 디자이너 본인 또는 ADMIN)도 DESIGNER 탈퇴와 같은 규칙을 적용한다. soft delete(`Designer.deletedAt`)와 예약 취소는 한 트랜잭션, 고객에게 `CANCELED` 알림. 상태 이력의 `changedById`는 삭제한 사람(본인 또는 ADMIN), `reason` = 프로필 삭제. 본인이 삭제할 때는 취소될 예약 건수를 확인한 뒤 진행.
 - 동시성: 탈퇴 중 예약 생성이 새어 들어오지 않게 막는다 (예: User·Designer 행 잠금). 방식은 구현 시 결정.
-- 현재 `POST /account/withdraw`·`DELETE /designers/:id` 구현은 예약을 취소하지 않는다 (미구현).
+- **미구현 (현재 코드와 차이):**
+  - `POST /account/withdraw`·`DELETE /designers/:id`는 예약을 취소하지 않는다.
+  - `withdrawUser`는 `email`·`phoneNumber`·`password`만 바꾸고, `name`·`nickname`·`description`과 DESIGNER의 Designer 프로필은 익명화하지 않는다 ([REQUIREMENTS.md](./REQUIREMENTS.md) 탈퇴 필드 처리).
+  - 구현 시 **이미 탈퇴한 회원**(`deletedAt != null`)에게도 같은 익명화를 적용하는 1회성 정리(backfill)를 함께 실행한다.
 
 ### 관리자 회원 목록의 탈퇴 회원 (확정)
 
@@ -376,9 +381,9 @@ Slot 동기화·스케줄↔예약: [OD-11](#od-11-예약-동시성-제어-slot-
 | 항목 | 확정 |
 | --- | --- |
 | 기본 목록 | 탈퇴(`deletedAt`) 회원 **제외**. 정지 회원은 포함 (정지 표시) |
-| 탈퇴 필터 | 필터를 지정했을 때만 **탈퇴 회원만** 조회 (분쟁 대응·과거 예약 확인용) |
-| 노출 값 | 탈퇴 시 익명화된 값만 남는다 → [REQUIREMENTS.md](./REQUIREMENTS.md) 탈퇴 필드 처리 (`name`·`nickname`도 익명화) |
+| 탈퇴 필터 | `GET /admin/users?status=withdrawn`일 때만 **탈퇴 회원만** 조회 (분쟁 대응·과거 예약 확인용) |
+| 노출 값 | 탈퇴 시 익명화된 값만 남는다 → [REQUIREMENTS.md](./REQUIREMENTS.md) 탈퇴 필드 처리 (`name`·`nickname`도 익명화, DESIGNER는 Designer 프로필도 익명화) |
 
 반영: [API_SPEC.md](./API_SPEC.md) Designer·에러 코드·Admin, [DATABASE.md](./DATABASE.md) Designer.
 
-상태: **확정 (노출·예약 기준, 전환 시 기존 예약 취소, 관리자 목록의 탈퇴 회원, 탈퇴·프로필 삭제 시 미래 예약 취소) / 전환·정지 API·탈퇴·프로필 삭제 시 예약 취소는 미구현**
+상태: **확정 (노출·예약 기준, 전환 시 기존 예약 취소, 관리자 목록의 탈퇴 회원, 탈퇴·프로필 삭제 시 미래 예약 취소)** / 구현: 본인 `INACTIVE` 토글·`GET /designers/me` / 미구현: 관리자 정지 API, 탈퇴·프로필 삭제 시 예약 취소, 탈퇴 익명화 필드 확장

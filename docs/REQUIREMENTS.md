@@ -89,7 +89,17 @@ description = null
 deletedAt   = now
 ```
 
-**탈퇴 시 예약:** 시작 전 예약을 일괄 취소한다 (취소 정책 미적용). 고객 탈퇴 → 디자이너에게, 디자이너 탈퇴 → 고객에게 취소 알림. 탈퇴 전 취소될 예약 건수를 안내한다 → [OPEN-DECISIONS.md](./OPEN-DECISIONS.md) OD-15
+DESIGNER는 Designer 프로필도 함께 익명화한다 (고객의 지난 예약·리뷰에는 디자이너가 "탈퇴회원"으로 보인다):
+
+```
+Designer.nickname      = 탈퇴회원
+Designer.description   = null
+Designer.workplaceName = null
+Designer.address       = null
+Designer.deletedAt     = now
+```
+
+**탈퇴 시 예약:** 시작 전 예약을 일괄 취소한다 (취소 정책 미적용 — 취소 기한이 지난 예약도 탈퇴로 취소되는 것을 허용, 결제 도입 시 재검토). 고객 탈퇴 → 디자이너에게, 디자이너 탈퇴 → 고객에게 취소 알림. 탈퇴 전 취소될 예약 건수를 안내한다 → [OPEN-DECISIONS.md](./OPEN-DECISIONS.md) OD-15
 
 ### 정지 (Admin)
 
