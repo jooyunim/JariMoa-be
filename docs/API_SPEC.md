@@ -113,7 +113,7 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 | POST | `/auth/admin/invites` | admin 초대 (Resend, 미설정 시 로그) | ADMIN |
 | POST | `/auth/admin/invites/accept` | body: token, email, password, passwordConfirm, name | Public |
 | PATCH | `/account/me` | 프로필 수정 | AUTH |
-| POST | `/account/withdraw` | 탈퇴 (익명화 + deletedAt) | AUTH |
+| POST | `/account/withdraw` | 탈퇴 (`email`·`phoneNumber`·`name`·`nickname` 익명화, `description` 삭제 + deletedAt — [REQUIREMENTS.md](./REQUIREMENTS.md) 탈퇴). 같은 트랜잭션에서 시작 전 `RESERVED` 일괄 취소 + 슬롯 해제 + 상대방 알림 — [OD-15](./OPEN-DECISIONS.md) | AUTH |
 
 > 현재 사용자 조회는 **`GET /auth/me`만**. Cookie·TTL: [OD-12](./OPEN-DECISIONS.md).
 
@@ -196,7 +196,7 @@ Designer 공개 필드에 포함.
 `cancelPolicy`·`cancelBeforeDays`는 둘 중 하나라도 보내면 함께 저장된다(정책·기한 조합이 항상 일관). `cancelNotice`만 보내면 정책·기한은 바뀌지 않는다.
 
 지역 표기는 공식 행정구역명. 카카오맵 연동 없음(FE 셀렉트 → BE 저장). 허용 값: `be/src/lib/regions.ts`.
-| DELETE | `/designers/:id` | soft delete | DESIGNER(본인), ADMIN |
+| DELETE | `/designers/:id` | soft delete. 같은 트랜잭션에서 시작 전 `RESERVED` 일괄 취소 + 슬롯 해제 + 고객 알림 — [OD-15](./OPEN-DECISIONS.md) | DESIGNER(본인), ADMIN |
 | GET | `/designers/:id/services` | 시술 리스트 | Public |
 | POST | `/designers/:id/services` | 시술 등록 | DESIGNER(본인) |
 | PATCH | `/services/:id` | 시술 수정 | DESIGNER |
@@ -303,8 +303,8 @@ CancelPolicy 검증은 later.
 
 | Method | Path | 설명 | 권한 |
 | --- | --- | --- | --- |
-| GET | `/admin/users` | CLIENT/DESIGNER 리스트. 정지 회원도 포함 (정지 여부 표시) — [OD-15](./OPEN-DECISIONS.md) | ADMIN |
-| POST | `/admin/users/:id/suspend` | 정지 | ADMIN |
+| GET | `/admin/users` | CLIENT/DESIGNER 리스트. 정지 회원도 포함 (정지 여부 표시). 탈퇴 회원은 기본 제외, 탈퇴 필터를 지정하면 탈퇴 회원만 (익명화된 값) — [OD-15](./OPEN-DECISIONS.md) | ADMIN |
+| POST | `/admin/users/:id/suspend` | 정지. 같은 트랜잭션에서 시작 전 `RESERVED` 일괄 취소 + 슬롯 해제 + 이력(`changedById`=ADMIN). 알림: DESIGNER 정지 → 고객, CLIENT 정지 → 디자이너 — [OD-1](./OPEN-DECISIONS.md) | ADMIN |
 | POST | `/admin/users/:id/unsuspend` | 해제 | ADMIN |
 
 ---

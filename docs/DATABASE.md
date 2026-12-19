@@ -49,7 +49,7 @@ User (CLIENT | DESIGNER | ADMIN)
 | description | String? | | |
 | role | Role | | `CLIENT` \| `DESIGNER` \| `ADMIN` |
 | createdAt / updatedAt | Timestamptz | | |
-| deletedAt | Timestamptz? | | soft delete |
+| deletedAt | Timestamptz? | | soft delete. 탈퇴 시 개인정보 필드 익명화 ([REQUIREMENTS.md](./REQUIREMENTS.md) 탈퇴) |
 | suspendedAt | Timestamptz? | | 정지 |
 | suspendedReason | String? | | |
 
