@@ -1,5 +1,12 @@
 import type { Designer, User } from '@prisma/client';
 import { z } from 'zod';
+import {
+  addKstDays,
+  getKstWeekday,
+  getKstYmd,
+  kstWallToUtc,
+  startOfKstDay,
+} from '../../../src/lib/kst';
 import { createTestClient } from '../../helpers/app';
 import { authCookie } from '../../helpers/auth';
 import { prisma } from '../../helpers/db';
@@ -252,4 +259,86 @@ describe('PATCH /reservations/:id (INACTIVE 디자이너)', () => {
     expect(res.status).toBe(404);
     expect(parseFailure(res).code).toBe('DESIGNER_NOT_AVAILABLE');
   });
+});
+
+describe('활동 중지 전환과 동시에 들어온 예약 요청', () => {
+  /** 활동 중지 전환이 진행 중인 것처럼 디자이너 행을 FOR UPDATE로 잡아 둔다. */
+  const holdDesignerLock = async (designerId: bigint) => {
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let markLocked: () => void = () => undefined;
+    const locked = new Promise<void>((resolve) => {
+      markLocked = resolve;
+    });
+    const holder = prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Designer" WHERE id = ${designerId} FOR UPDATE`;
+        markLocked();
+        await released;
+      },
+      { timeout: 20_000 },
+    );
+    await locked;
+    return async () => {
+      release();
+      await holder;
+    };
+  };
+
+  it('잠금을 3초 안에 얻지 못하면 500이 아니라 409 RESERVATION_TIME_CONFLICT', async () => {
+    // 오늘(KST)+2일 10:00~13:00 영업, 30분 시술
+    const dayStart = addKstDays(startOfKstDay(new Date()), 2);
+    const { year, month, day } = getKstYmd(dayStart);
+    const at = (hour: number) => kstWallToUtc(year, month, day, hour, 0);
+    const { user, designer } = await createDesigner();
+    const schedule = await createTestClient()
+      .put(`/designers/${designer.id.toString()}/weekly-schedules`)
+      .set('Cookie', authCookie(user))
+      .send({
+        schedules: [{ weekday: getKstWeekday(dayStart), startTime: '10:00', endTime: '13:00' }],
+      });
+    expect(schedule.status).toBe(200);
+    const service = await prisma.service.create({
+      data: { designerId: designer.id, name: '커트', price: 20000, durationMinutes: 30 },
+    });
+    const client = await createUser();
+    const book = (startAt: Date) =>
+      createTestClient()
+        .post('/reservations')
+        .set('Cookie', authCookie(client))
+        .send({
+          designerId: Number(designer.id),
+          serviceId: Number(service.id),
+          startAt: startAt.toISOString(),
+        });
+    const existing = await book(at(10));
+    expect(existing.status).toBe(201);
+    const { id: existingId } = parseSuccess(existing, z.object({ id: z.string() })).data;
+
+    const releaseLock = await holdDesignerLock(designer.id);
+    try {
+      const created = await book(at(11));
+      expect(created.status).toBe(409);
+      expect(parseFailure(created).code).toBe('RESERVATION_TIME_CONFLICT');
+
+      const rescheduled = await createTestClient()
+        .patch(`/reservations/${existingId}`)
+        .set('Cookie', authCookie(client))
+        .send({ startAt: at(12).toISOString() });
+      expect(rescheduled.status).toBe(409);
+      expect(parseFailure(rescheduled).code).toBe('RESERVATION_TIME_CONFLICT');
+    } finally {
+      await releaseLock();
+    }
+
+    // 거절된 요청은 아무것도 남기지 않는다.
+    const rows = await prisma.reservation.findMany({ where: { designerId: designer.id } });
+    expect(rows.map((r) => r.startAt.toISOString())).toEqual([at(10).toISOString()]);
+    const slots = await prisma.slot.findMany({
+      where: { designerId: designer.id, startAt: { in: [at(11), at(12)] } },
+    });
+    expect(slots.map((slot) => slot.status)).toEqual(['AVAILABLE', 'AVAILABLE']);
+  }, 20_000);
 });

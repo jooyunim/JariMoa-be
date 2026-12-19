@@ -1,4 +1,4 @@
-import type { Prisma, ReservationStatus } from '@prisma/client';
+import { Prisma, type ReservationStatus } from '@prisma/client';
 import prisma from '../../lib/prisma';
 import { addMinutes } from '../../lib/kst';
 import { AppError } from '../../lib/error';
@@ -116,14 +116,56 @@ const lockReservationRow = async (tx: Tx, reservationId: bigint) => {
   await tx.$queryRaw`SELECT id FROM "Reservation" WHERE id = ${reservationId} FOR UPDATE`;
 };
 
+/** PostgreSQL `lock_not_available` (lock_timeout 초과). */
+const PG_LOCK_NOT_AVAILABLE = '55P03';
+
+/**
+ * Prisma raw query가 lock_timeout으로 실패했는지. 드라이버 어댑터 오류는
+ * `P2010` + `meta.driverAdapterError.cause.originalCode`로 PostgreSQL 코드를 넘긴다.
+ */
+const isLockTimeoutError = (error: unknown): boolean => {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2010') {
+    return false;
+  }
+  const adapterError: unknown = error.meta?.driverAdapterError;
+  if (!(adapterError instanceof Error)) {
+    return false;
+  }
+  const cause: unknown = adapterError.cause;
+  return (
+    typeof cause === 'object' &&
+    cause !== null &&
+    'originalCode' in cause &&
+    cause.originalCode === PG_LOCK_NOT_AVAILABLE
+  );
+};
+
 /**
  * 새 점유(예약 생성·일정 변경) 직전에 디자이너가 예약 가능한지 트랜잭션 안에서 다시 확인한다.
  * 디자이너 행을 `FOR SHARE`로 잠가, 활동 중지 전환(`FOR UPDATE` + 미래 예약 일괄 취소)과 겹쳐도
  * 새 예약이 취소 대상에서 빠지지 않게 한다 ([OD-15](docs/OPEN-DECISIONS.md)).
  * 잠금 순서: 디자이너 → 예약 → 슬롯.
+ *
+ * 전환 트랜잭션은 미래 예약이 많으면 오래 걸린다(최대 30초). 이 트랜잭션은 기본 5초라서 그대로
+ * 기다리면 만료(P2028)되어 500이 된다. 잠금 대기만 3초로 제한하고, 넘으면 409로 다시 시도를 안내한다.
+ * 제한은 이 잠금에만 걸고 곧바로 되돌린다 (슬롯 갱신 등 뒤 단계의 대기에는 영향 없음).
  */
 const assertDesignerBookableInTx = async (tx: Tx, designerId: bigint): Promise<void> => {
-  await tx.$queryRaw`SELECT id FROM "Designer" WHERE id = ${designerId} FOR SHARE`;
+  await tx.$executeRaw`SET LOCAL lock_timeout = '3s'`;
+  try {
+    await tx.$queryRaw`SELECT id FROM "Designer" WHERE id = ${designerId} FOR SHARE`;
+  } catch (error: unknown) {
+    if (isLockTimeoutError(error)) {
+      throw new AppError(
+        '디자이너 정보가 변경되는 중입니다. 잠시 후 다시 시도해 주세요.',
+        409,
+        'RESERVATION_TIME_CONFLICT',
+      );
+    }
+    throw error;
+  }
+  await tx.$executeRaw`SET LOCAL lock_timeout = DEFAULT`;
+
   const designer = await tx.designer.findFirst({
     where: { id: designerId, ...publicDesignerWhere },
     select: { id: true },

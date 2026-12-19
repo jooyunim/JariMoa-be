@@ -145,7 +145,7 @@ FE는 `code`로 분기·i18n. status는 범주만 맞춘다. `AppError`에 넣�
 
 - 취소 전 "예약 N건이 취소됩니다" 안내는 FE가 `GET /designers/:id/reservations`에서 시작 전 `RESERVED` 건수로 보여 준다. 실제 취소 건수는 응답의 `canceledReservationCount`.
 - 이미 같은 상태여도 200 (`canceledReservationCount: 0`).
-- 동시성: 디자이너 행 `FOR UPDATE`. 예약 생성·일정 변경은 트랜잭션 안에서 디자이너 행 `FOR SHARE` 후 상태를 다시 확인한다 (전환 중 새 예약이 취소 대상에서 빠지지 않게).
+- 동시성: 디자이너 행 `FOR UPDATE`. 예약 생성·일정 변경은 트랜잭션 안에서 디자이너 행 `FOR SHARE` 후 상태를 다시 확인한다 (전환 중 새 예약이 취소 대상에서 빠지지 않게). 이 잠금 대기는 최대 3초(`lock_timeout`)이고, 넘으면 `409 RESERVATION_TIME_CONFLICT`로 다시 시도를 안내한다 (전환이 오래 걸려도 500이 나지 않게).
 
 #### `GET /designers` query
 
@@ -265,7 +265,7 @@ CancelPolicy 검증은 later.
 | `SERVICE_NOT_FOUND` | 404 | 시술 없음·삭제 |
 | `SERVICE_DESIGNER_MISMATCH` | 400 | 시술이 해당 디자이너 소유가 아님 |
 | `OUTSIDE_BUSINESS_HOURS` | 400 | 영업시간·예외·CalendarBlock 밖 |
-| `RESERVATION_TIME_CONFLICT` | 409 | 동일 구간 Slot 점유 실패 (낙관적 락 version/status 불일치). 자동 재시도 없음 → [OD-11](./OPEN-DECISIONS.md) |
+| `RESERVATION_TIME_CONFLICT` | 409 | 동일 구간 Slot 점유 실패 (낙관적 락 version/status 불일치). 또는 디자이너 활동 상태 전환이 진행 중이라 디자이너 행 잠금을 3초 안에 얻지 못함 (일정 변경도 같음). 자동 재시도 없음 → [OD-11](./OPEN-DECISIONS.md) |
 
 성공 code(초안): `RESERVATION_CREATED` (201).
 
