@@ -17,10 +17,12 @@ import { formatTimeOfDay, timeDateToParts } from '../../lib/time-of-day';
 import {
   findDesignerList,
   findDesignerById,
+  findOwnDesignerByUserId,
   findPublicDesignerById,
   createDesigner,
   updateDesigner,
   deleteDesigner,
+  updateDesignerStatusWithCancellations,
   findWeeklySchedulesByDesignerId,
   findScheduleExceptionsByDesignerId,
   replaceWeeklySchedules,
@@ -28,12 +30,14 @@ import {
   createCalendarBlock,
   deleteCalendarBlock,
 } from './designer.repository';
+import { createNotificationService } from '../notification/notification.service';
 import { CANCEL_BEFORE_DAYS_MAX } from './designer.schema';
 import type {
   CreateCalendarBlockBody,
   PutScheduleExceptionsBody,
   PutWeeklySchedulesBody,
   UpdateDesignerBody,
+  UpdateDesignerStatusBody,
   ScheduleExceptionsQuery,
 } from './designer.schema';
 
@@ -300,6 +304,60 @@ const updateDesignerService = async (id: number, actor: Actor, body: UpdateDesig
   return toPublicDesigner(updated);
 };
 
+/** 본인 프로필. 공개 조회와 달리 `INACTIVE`여도 돌려준다 ([OD-15](docs/OPEN-DECISIONS.md)). */
+const getMyDesignerService = async (userId: string) => {
+  const designer = await findOwnDesignerByUserId(userId);
+  if (!designer) {
+    throw new AppError('디자이너 프로필이 없습니다.', 404, 'DESIGNER_NOT_FOUND');
+  }
+  return toPublicDesigner(designer);
+};
+
+const INACTIVE_CANCEL_REASON = '활동 중지';
+
+/**
+ * 디자이너 본인이 활동 상태(`ACTIVE`/`INACTIVE`)를 바꾼다. `INACTIVE`로 바꾸면 시작 전 예약을
+ * 일괄 취소하고(취소 정책 미적용), 커밋 후 고객에게 취소 알림을 보낸다 ([OD-15](docs/OPEN-DECISIONS.md)).
+ * 다시 `ACTIVE`로 바꿔도 취소된 예약은 복구하지 않는다.
+ */
+const updateDesignerStatusService = async (
+  designerId: number,
+  userId: string,
+  body: UpdateDesignerStatusBody,
+) => {
+  await assertDesignerOwnedByUser(designerId, userId);
+
+  const { designer, canceled } = await updateDesignerStatusWithCancellations({
+    designerId,
+    status: body.status,
+    changedById: userId,
+    reason: INACTIVE_CANCEL_REASON,
+    now: new Date(),
+  });
+
+  // 알림은 트랜잭션 밖에서 보낸다. 실패해도 상태 전환·취소는 유지한다.
+  for (const reservation of canceled) {
+    try {
+      await createNotificationService({
+        notificationType: 'CANCELED',
+        content: '디자이너 활동 중지로 예약이 취소되었습니다.',
+        reservationId: Number(reservation.id),
+        receiverIds: [reservation.userId],
+      });
+    } catch (error: unknown) {
+      console.error(
+        `[notification] CANCELED failed reservationId=${String(reservation.id)}`,
+        error,
+      );
+    }
+  }
+
+  return {
+    designer: toPublicDesigner(designer),
+    canceledReservationCount: canceled.length,
+  };
+};
+
 const deleteDesignerService = async (id: number, actor: Actor) => {
   await assertDesignerWritableByActor(id, actor);
   const deleted = await deleteDesigner(id);
@@ -354,6 +412,8 @@ export {
   getScheduleExceptionsService,
   createDesignerService,
   updateDesignerService,
+  getMyDesignerService,
+  updateDesignerStatusService,
   deleteDesignerService,
   putWeeklySchedulesService,
   putScheduleExceptionsService,

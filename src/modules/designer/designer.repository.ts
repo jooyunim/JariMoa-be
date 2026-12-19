@@ -1,4 +1,9 @@
-import type { CalendarBlockType, Prisma, ScheduleExceptionType } from '@prisma/client';
+import type {
+  CalendarBlockType,
+  DesignerStatus,
+  Prisma,
+  ScheduleExceptionType,
+} from '@prisma/client';
 import prisma from '../../lib/prisma';
 import { isInstantInBusinessHours, syncSlotsForDesigner } from '../../lib/slot-sync';
 import { assertHalfOpenRange, assertThirtyMinuteGrid } from '../../lib/slot-grid';
@@ -7,6 +12,7 @@ import { kstYmdToDateOnly } from '../../lib/kst';
 import { publicDesignerWhere } from '../../lib/designer-visibility';
 import { parseTimeOfDay, timePartsToDate } from '../../lib/time-of-day';
 import { designerCursorSchema, parseWithZod, type DesignerCursor } from './designer.schema';
+import { cancelUpcomingReservationsForDesigner } from '../reservation/reservation.repository';
 
 const encodeCursor = (payload: DesignerCursor) =>
   Buffer.from(JSON.stringify(payload)).toString('base64');
@@ -86,6 +92,12 @@ const findDesignerById = async (id: number) =>
     where: { id: BigInt(id) },
   });
 
+/** 본인 관리용. `INACTIVE`여도 돌려준다. 삭제된 프로필은 null. */
+const findOwnDesignerByUserId = async (userId: string) =>
+  prisma.designer.findFirst({
+    where: { userId, deletedAt: null },
+  });
+
 /** 고객 조회·예약용. 조건(`publicDesignerWhere`)에 맞지 않으면 null. */
 const findPublicDesignerById = async (id: number) =>
   prisma.designer.findFirst({
@@ -161,6 +173,53 @@ type ScheduleExceptionInput = {
 
 const lockDesignerRow = async (tx: Prisma.TransactionClient, designerId: bigint) => {
   await tx.$queryRaw`SELECT id FROM "Designer" WHERE id = ${designerId} FOR UPDATE`;
+};
+
+/** 미래 예약이 많아도 일괄 취소가 끝나도록 기본(5초)보다 넉넉하게 둔다. */
+const STATUS_CHANGE_TX_TIMEOUT_MS = 30_000;
+
+/**
+ * 디자이너 활동 상태를 바꾼다. `INACTIVE`로 바꾸면 같은 트랜잭션에서 시작 전 `RESERVED` 예약을
+ * 모두 취소하고 슬롯을 해제한다 ([OD-15](docs/OPEN-DECISIONS.md)). 디자이너 행을 `FOR UPDATE`로 잠가
+ * 전환 중 예약 생성(`FOR SHARE`)이 새어 들어오지 않게 한다.
+ */
+const updateDesignerStatusWithCancellations = async (params: {
+  designerId: number;
+  status: DesignerStatus;
+  changedById: string;
+  reason: string;
+  now: Date;
+}) => {
+  const id = BigInt(params.designerId);
+
+  return prisma.$transaction(
+    async (tx) => {
+      await lockDesignerRow(tx, id);
+
+      const current = await tx.designer.findFirst({ where: { id, deletedAt: null } });
+      if (!current) {
+        throw new AppError('디자이너를 찾을 수 없습니다.', 404, 'DESIGNER_NOT_FOUND');
+      }
+
+      const designer = await tx.designer.update({
+        where: { id },
+        data: { status: params.status },
+      });
+
+      const canceled =
+        params.status === 'INACTIVE'
+          ? await cancelUpcomingReservationsForDesigner(tx, {
+              designerId: id,
+              now: params.now,
+              changedById: params.changedById,
+              reason: params.reason,
+            })
+          : [];
+
+      return { designer, canceled };
+    },
+    { timeout: STATUS_CHANGE_TX_TIMEOUT_MS },
+  );
 };
 
 const replaceWeeklySchedules = async (designerId: number, schedules: WeeklyScheduleInput[]) => {
@@ -458,10 +517,12 @@ const findScheduleExceptionsByDesignerId = (
 export {
   findDesignerList,
   findDesignerById,
+  findOwnDesignerByUserId,
   findPublicDesignerById,
   createDesigner,
   updateDesigner,
   deleteDesigner,
+  updateDesignerStatusWithCancellations,
   findWeeklySchedulesByDesignerId,
   findScheduleExceptionsByDesignerId,
   replaceWeeklySchedules,
