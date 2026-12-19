@@ -78,9 +78,14 @@ const toJsonReservation = (row: {
     id: bigint;
     userId: string;
     nickname: string;
+    workplaceName: string | null;
+    regionSido: string | null;
+    regionSigungu: string | null;
+    address: string | null;
     status: string;
     deletedAt: Date | null;
   };
+  user?: { name: string };
 }): JsonReservation => ({
   id: String(row.id),
   userId: row.userId,
@@ -107,7 +112,16 @@ const toJsonReservation = (row: {
       id: String(row.designer.id),
       userId: row.designer.userId,
       nickname: row.designer.nickname,
+      workplaceName: row.designer.workplaceName,
+      regionSido: row.designer.regionSido,
+      regionSigungu: row.designer.regionSigungu,
+      address: row.designer.address,
       status: row.designer.status,
+    },
+  }),
+  ...(row.user && {
+    client: {
+      name: row.user.name,
     },
   }),
 });

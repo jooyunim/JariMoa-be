@@ -298,6 +298,47 @@ CancelPolicy 검증은 later.
 
 성공 code(초안): `RESERVATION_CREATED` (201).
 
+#### 예약 응답 (`data`)
+
+생성·상세·내 예약·디자이너 예약 목록·취소·상태 변경·일정 변경 응답이 같은 형태다. 목록은 이 객체의 배열.
+
+```json
+{
+  "id": "12",
+  "userId": "uuid",
+  "designerId": "3",
+  "serviceId": "5",
+  "startAt": "2026-12-21T02:00:00.000Z",
+  "endAt": "2026-12-21T03:00:00.000Z",
+  "reservationStatus": "RESERVED",
+  "requestMessage": "앞머리는 짧게 잘라주세요.",
+  "priceSnapshot": 60000,
+  "createdAt": "…", "updatedAt": "…", "deletedAt": null,
+  "service": { "id": "5", "name": "레이어드컷", "price": 60000, "durationMinutes": 60 },
+  "designer": {
+    "id": "3", "userId": "uuid", "nickname": "김소연", "status": "ACTIVE",
+    "workplaceName": "어반헤어 스튜디오", "regionSido": "서울특별시", "regionSigungu": "강남구", "address": "테헤란로 1"
+  },
+  "client": { "name": "박지후" }
+}
+```
+
+- `designer.workplaceName`/`regionSido`/`regionSigungu`/`address`: 예약 카드·완료 화면의 매장 표시용. 미입력이면 `null`.
+- `client.name`: 디자이너 예약 관리 화면의 고객 표시용 (`User.name`). 연락처·이메일은 담지 않는다.
+- `requestMessage`: 최대 1000자. 취소 정책(`cancelPolicy` 등)은 담지 않는다 (고객 취소 정책 검증은 later).
+
+| 성공 code | HTTP | 설명 |
+| --- | --- | --- |
+| `RESERVATION_CREATED` | 201 | 예약 생성 |
+| `RESERVATION_GET_OK` | 200 | 예약 상세 |
+| `RESERVATION_LIST_OK` | 200 | 내 예약 (`startAt` 내림차순) |
+| `DESIGNER_RESERVATION_LIST_OK` | 200 | 디자이너 예약 목록 (`startAt` 오름차순) |
+| `RESERVATION_CANCELED` | 200 | 고객·디자이너 취소 |
+| `RESERVATION_STATUS_UPDATED` | 200 | 완료·노쇼 (상호 변경은 예약 당일까지) |
+| `RESERVATION_UPDATED` | 200 | 일정 변경 |
+
+실패 공통: 없는 예약 `404 RESERVATION_NOT_FOUND`, 본인/담당 아님 `403 FORBIDDEN`, 변경 불가 상태 `400 VALIDATION_FAILED`, 동시 변경·슬롯 해제 충돌 `409 RESERVATION_TIME_CONFLICT`.
+
 ---
 
 ## 4. Review

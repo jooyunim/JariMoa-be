@@ -12,9 +12,17 @@ const reservationDetailInclude = {
       id: true,
       userId: true,
       nickname: true,
+      workplaceName: true,
+      regionSido: true,
+      regionSigungu: true,
+      address: true,
       status: true,
       deletedAt: true,
     },
+  },
+  // 디자이너 예약 관리 화면의 고객 표시용. 연락처·이메일은 내보내지 않는다.
+  user: {
+    select: { name: true },
   },
 } satisfies Prisma.ReservationInclude;
 
